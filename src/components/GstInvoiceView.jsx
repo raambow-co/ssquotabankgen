@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { formatINR, numberToWordsINR, calculateGSTBreakdown, isDomesticCategory } from '../utils/calculations';
+import { formatINR, numberToWordsINR, calculateGSTBreakdown, isDomesticCategory, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
 import { 
   FileText, 
   RotateCcw, 
@@ -34,8 +34,20 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
     const moduleBrand = system.moduleBrand || "Waaree Energies 550Wp TOPCon";
     const inverterBrand = system.inverterBrand || `${capacity} KW On-Grid Inverter`;
 
+    // Invoice No starts from SSS-YYYY-YY-PO# (Master Ref No), NOT the USC number!
+    const defaultMasterPoNo = quotation?.masterRefNo || generateMasterRefNo(extractSequenceNumber(quotation));
+    const isOldUscNumber = (val) => {
+      if (!val) return true;
+      if (val === customer.consumerNo || val === quotation?.refNo) return true;
+      if (/^(TSNPDCL|TSSPDCL|APEPDCL|TG|AP)/i.test(val)) return true;
+      return false;
+    };
+    const effectiveInvoiceNo = (initialInvoice.invoiceNo && !isOldUscNumber(initialInvoice.invoiceNo))
+      ? initialInvoice.invoiceNo
+      : defaultMasterPoNo;
+
     return {
-      invoiceNo: initialInvoice.invoiceNo || customer.consumerNo || '',
+      invoiceNo: effectiveInvoiceNo,
       invoiceDate: initialInvoice.invoiceDate || quotation?.date || '',
       customerName: initialInvoice.customerName !== undefined ? initialInvoice.customerName : (customer.name || ''),
       addressLine1: initialInvoice.addressLine1 !== undefined ? initialInvoice.addressLine1 : (customer.addressLine1 || customer.address || ''),
@@ -61,7 +73,7 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
   // Synchronize state if quotation prop changes
   useEffect(() => {
     setInvoiceData(getInitialState());
-  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost, pricing.customerCost]);
+  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost, pricing.customerCost, quotation?.masterRefNo]);
 
   const handleChange = (field, value) => {
     setInvoiceData(prev => {
@@ -74,8 +86,9 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
   };
 
   const handleReset = () => {
+    const defaultMasterPoNo = quotation?.masterRefNo || generateMasterRefNo(extractSequenceNumber(quotation));
     const defaultState = {
-      invoiceNo: customer.consumerNo || '',
+      invoiceNo: defaultMasterPoNo,
       invoiceDate: quotation?.date || '',
       customerName: customer.name || '',
       addressLine1: customer.addressLine1 || customer.address || '',

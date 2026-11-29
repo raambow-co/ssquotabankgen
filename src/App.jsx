@@ -264,6 +264,12 @@ export function AppContent() {
         receiverPhone: "9347416140",
         receivedOnBehalfOf: "Srimaan Solar Solutions"
       },
+      invoice: {
+        invoiceNo: masterRef,
+        invoiceDate: formatDateToPDFStyle(new Date()),
+        hsnGoods: "8504",
+        sacServices: "9954"
+      },
       bom: DEFAULT_BOM(initialKw, `${initialKw} KW inverter (Polycab Solar inverter)`, moduleBrand, null, panelWattage),
       terms: DEFAULT_TERMS
     };
@@ -319,6 +325,11 @@ export function AppContent() {
         ...quote.customer,
         name: `${quote.customer?.name || 'Customer'} (Copy)`,
         consumerNo: newConsumerNo
+      },
+      invoice: {
+        ...(quote.invoice || {}),
+        invoiceNo: masterRef,
+        invoiceDate: formatDateToPDFStyle(new Date())
       }
     };
     setQuotations([duplicated, ...quotations]);

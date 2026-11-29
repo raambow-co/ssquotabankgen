@@ -180,7 +180,7 @@ ${rec.txnReference ? `• Ref/Txn No: ${rec.txnReference}\n` : ''}• Purpose: $
 👤 *Customer:* ${inv.customerName || currentQuotation.customer?.name || 'Valued Customer'}
 📍 *Address:* ${inv.addressLine1 || currentQuotation.customer?.addressLine1 || currentQuotation.customer?.address || ''}, ${inv.district || currentQuotation.customer?.district || ''}, ${inv.state || currentQuotation.customer?.state || 'TELANGANA'}
 📱 *Mobile:* ${inv.mobile || currentQuotation.customer?.phone || currentQuotation.customer?.mobile || ''}
-📑 *Invoice No:* ${inv.invoiceNo || currentQuotation.customer?.consumerNo || currentQuotation.refNo || '32'}
+📑 *Invoice No:* ${inv.invoiceNo || currentQuotation.masterRefNo || generateMasterRefNo(extractSequenceNumber(currentQuotation))}
 📅 *Date:* ${inv.invoiceDate || currentQuotation.date || ''}
 ⚡ *System Capacity:* ${currentQuotation.system?.capacityKw || 5} kWp
 

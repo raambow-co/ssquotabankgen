@@ -253,6 +253,12 @@ export const INITIAL_QUOTATION_DATA = {
     receiverPhone: "9347416140",
     receivedOnBehalfOf: "Srimaan Solar Solutions"
   },
+  invoice: {
+    invoiceNo: "SSS-2026-27-001",
+    invoiceDate: "20/11/2026",
+    hsnGoods: "8504",
+    sacServices: "9954"
+  },
   bom: DEFAULT_BOM(5, "5 KW inverter (Polycab Solar inverter)", "Waaree Energies", null, 540),
   terms: DEFAULT_TERMS
 };
@@ -312,6 +318,12 @@ export const INITIAL_SAVED_QUOTATIONS = [
       paybackYears: "4.5"
     },
     bom: DEFAULT_BOM(5.5, "5.5 KW Grid-Tied Inverter (Sungrow String Inverter)", "Waaree Energies", null, 550),
+    invoice: {
+      invoiceNo: "SSS-2026-27-002",
+      invoiceDate: "05 Nov 2026",
+      hsnGoods: "8504",
+      sacServices: "9954"
+    },
     terms: DEFAULT_TERMS
   },
   {
@@ -367,6 +379,12 @@ export const INITIAL_SAVED_QUOTATIONS = [
       paybackYears: "5.1"
     },
     bom: DEFAULT_BOM(10, "10 KW On-Grid Inverter (Growatt Solar Inverter with WiFi)", "Solar PV module: TOPCon / Mono PERC 550W (Tata Power Solar, DCR Module)", "Elevated GI Super Structure (Height 6FT to 8FT Walkable Rooftop)"),
+    invoice: {
+      invoiceNo: "SSS-2026-27-003",
+      invoiceDate: "06 Nov 2026",
+      hsnGoods: "8504",
+      sacServices: "9954"
+    },
     terms: DEFAULT_TERMS
   }
 ];

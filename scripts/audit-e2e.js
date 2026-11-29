@@ -175,6 +175,14 @@ assert(invoiceGST.servicesSgst === Math.round(invoiceGST.servicesBase * 0.09), '
 assert(invoiceGST.totalProjectCost === 220000, 'Invoice total matches 220000');
 const invoiceWords = numberToWordsINR(220000);
 assert(invoiceWords.includes('TWO LAKH TWENTY THOUSAND'), 'Invoice words include TWO LAKH TWENTY THOUSAND');
+
+// Verify GST Invoice Number starts from SSS-2026-27-PO# instead of USC number
+import { INITIAL_QUOTATION_DATA, INITIAL_SAVED_QUOTATIONS } from '../src/data/defaultData.js';
+assert(INITIAL_QUOTATION_DATA.invoice?.invoiceNo === 'SSS-2026-27-001', 'Default quote 1 invoiceNo is SSS-2026-27-001');
+assert(INITIAL_SAVED_QUOTATIONS[1].invoice?.invoiceNo === 'SSS-2026-27-002', 'Default quote 2 invoiceNo is SSS-2026-27-002');
+assert(INITIAL_SAVED_QUOTATIONS[2].invoice?.invoiceNo === 'SSS-2026-27-003', 'Default quote 3 invoiceNo is SSS-2026-27-003');
+assert(!INITIAL_QUOTATION_DATA.invoice?.invoiceNo.includes('TSNPDCL'), 'Invoice No does not contain raw USC number');
+console.log('✅ [PASS] GST Invoice number starts with SSS-2026-27-PO# (isolated from USC service connection number)');
 console.log('✅ [PASS] GST Invoice HSN 8504 & SAC 9954 bifurcation strictly verified for ₹2,20,000');
 
 // 9. Audit DISCOM Synchronization Package (3 Documents)
