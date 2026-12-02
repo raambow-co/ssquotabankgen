@@ -21,7 +21,7 @@ export const STATES_LIST = [
 export const CAPACITY_PRESETS = [
   { kw: 1, panels: 2, phase: "Single Phase (1-Phase 230V)", cost: 95000, bankCost: 110000, subsidy: 30000, daily: 4, monthly: 120, annual: 1200, area: "80 TO 100" },
   { kw: 2, panels: 4, phase: "Single Phase (1-Phase 230V)", cost: 180000, bankCost: 205000, subsidy: 60000, daily: 8, monthly: 240, annual: 2400, area: "160 TO 200" },
-  { kw: 3, panels: 6, phase: "Single Phase (1-Phase 230V)", cost: 260000, bankCost: 295000, subsidy: 78000, daily: 12, monthly: 360, annual: 3600, area: "240 TO 300" },
+  { kw: 3, panels: 5, phase: "Single Phase (1-Phase 230V)", cost: 260000, bankCost: 295000, subsidy: 78000, daily: 12, monthly: 360, annual: 3600, area: "240 TO 300" },
   { kw: 4, panels: 8, phase: "Single Phase (1-Phase 230V)", cost: 340000, bankCost: 385000, subsidy: 78000, daily: 16, monthly: 480, annual: 4800, area: "320 TO 400" },
   { kw: 5, panels: 10, phase: "Single Phase (1-Phase 230V)", cost: 420000, bankCost: 475000, subsidy: 78000, daily: 20, monthly: 600, annual: 6000, area: "400 TO 500" },
   { kw: 6, panels: 12, phase: "Three Phase (3-Phase 415V)", cost: 500000, bankCost: 565000, subsidy: 78000, daily: 24, monthly: 720, annual: 7200, area: "480 TO 600" },
@@ -63,7 +63,7 @@ export const STRUCTURE_OPTIONS = [
   "Custom Elevated Heavy-Duty Hot Dip Galvanized Structure"
 ];
 
-export const DEFAULT_BOM = (capacity = 5, inverterBrand = null, moduleBrand = null, structureType = null, panelWattage = 540) => [
+export const DEFAULT_BOM = (capacity = 3, inverterBrand = null, moduleBrand = null, structureType = null, panelWattage = 600) => [
   {
     id: 1,
     sr: 1,
@@ -192,7 +192,7 @@ export const INITIAL_QUOTATION_DATA = {
   refNo: "TSNPDCL-04829104",
   date: "09-OCT-2025",
   status: "Approved",
-  proposalTitle: "DETAILED TECHNO OFFER FOR THE SUPPLY OF 5KW SOLAR ROOFTOP ONGRID POWER GENERATING SYSTEM",
+  proposalTitle: "DETAILED TECHNO OFFER FOR THE SUPPLY OF 3KW SOLAR ROOFTOP ONGRID POWER GENERATING SYSTEM",
 
   customer: {
     name: "N Venugopal",
@@ -204,7 +204,7 @@ export const INITIAL_QUOTATION_DATA = {
     phone: "9440328917",
     email: "venugopal.n@example.com",
     consumerNo: "TSNPDCL-04829104",
-    connectedLoad: "5 kW",
+    connectedLoad: "0",
     phase: "Single Phase (1-Phase 230V)",
     rooftopType: "RCC Flat Concrete Terrace",
     category: "Domestic Category"
@@ -215,37 +215,37 @@ export const INITIAL_QUOTATION_DATA = {
   bank2: DEFAULT_BANK2,
 
   system: {
-    capacityKw: 5,
-    panelsCount: 10,
-    panelWattage: 540,
+    capacityKw: 3,
+    panelsCount: 5,
+    panelWattage: 600,
     moduleBrand: "Waaree Energies",
     phase: "Single Phase (1-Phase 230V)",
     rooftopType: "RCC Flat Concrete Terrace",
-    inverterBrand: "5 KW inverter (Polycab Solar inverter)",
+    inverterBrand: "3 KW inverter (Polycab Solar inverter)",
     structureType: "GI Module 7FT/6FT Mounting structure Designed Wind Load Resistance: 180Kmph, Hotdip Legs And G.I Rafter/Periling (AS PER SITE REQUIRMENT…BASIC AND HEIGHT )",
-    energyPerDay: "20",
-    energyPerMonth: "600",
-    energyPerYear: "6000",
-    areaRequired: "400 TO 500 sq ft area free of shade",
-    areaSystemKw: "4kW"
+    energyPerDay: "12",
+    energyPerMonth: "360",
+    energyPerYear: "3600",
+    areaRequired: "240 TO 300 sq ft area free of shade",
+    areaSystemKw: "3kW"
   },
 
   pricing: {
-    totalCost: 425000,
-    customerCost: 425000,
-    bankCost: 475000,
+    totalCost: 260000,
+    customerCost: 260000,
+    bankCost: 295000,
     subsidyAmount: 78000,
-    afterSubsidyCost: 347000,
-    bankNetCost: 397000,
+    afterSubsidyCost: 182000,
+    bankNetCost: 217000,
     electricityTariff: 8,
-    annualSavings: 48000,
-    paybackYears: "4.0"
+    annualSavings: 28800,
+    paybackYears: "6.3"
   },
 
   receipt: {
-    receiptNo: "32",
+    receiptNo: "SSS-2026-27-001",
     receiptDate: "20/11/2026",
-    advanceAmount: 22000,
+    advanceAmount: 26000,
     paymentMode: "Bank Transfer / RTGS / NEFT / UPI",
     txnReference: "UPI-Ref#9848163232",
     reasonForPayment: "Start the work of Enhancement of contract load and Feasibility permission.",
@@ -259,7 +259,7 @@ export const INITIAL_QUOTATION_DATA = {
     hsnGoods: "8504",
     sacServices: "9954"
   },
-  bom: DEFAULT_BOM(5, "5 KW inverter (Polycab Solar inverter)", "Waaree Energies", null, 540),
+  bom: DEFAULT_BOM(3, "3 KW inverter (Polycab Solar inverter)", "Waaree Energies", null, 600),
   terms: DEFAULT_TERMS
 };
 
@@ -318,6 +318,12 @@ export const INITIAL_SAVED_QUOTATIONS = [
       paybackYears: "4.5"
     },
     bom: DEFAULT_BOM(5.5, "5.5 KW Grid-Tied Inverter (Sungrow String Inverter)", "Waaree Energies", null, 550),
+    receipt: {
+      receiptNo: "SSS-2026-27-002",
+      receiptDate: "05 Nov 2026",
+      advanceAmount: 36500,
+      paymentMode: "Bank Transfer / RTGS / NEFT / UPI"
+    },
     invoice: {
       invoiceNo: "SSS-2026-27-002",
       invoiceDate: "05 Nov 2026",
@@ -379,6 +385,12 @@ export const INITIAL_SAVED_QUOTATIONS = [
       paybackYears: "5.1"
     },
     bom: DEFAULT_BOM(10, "10 KW On-Grid Inverter (Growatt Solar Inverter with WiFi)", "Solar PV module: TOPCon / Mono PERC 550W (Tata Power Solar, DCR Module)", "Elevated GI Super Structure (Height 6FT to 8FT Walkable Rooftop)"),
+    receipt: {
+      receiptNo: "SSS-2026-27-003",
+      receiptDate: "06 Nov 2026",
+      advanceAmount: 61000,
+      paymentMode: "Bank Transfer / RTGS / NEFT / UPI"
+    },
     invoice: {
       invoiceNo: "SSS-2026-27-003",
       invoiceDate: "06 Nov 2026",

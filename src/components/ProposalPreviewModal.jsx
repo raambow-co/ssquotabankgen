@@ -149,7 +149,7 @@ export const ProposalPreviewModal = ({
 👤 *Customer:* ${rec.customerName || currentQuotation.customer?.name || 'Valued Customer'}
 📍 *Address:* ${rec.addressLine1 || currentQuotation.customer?.addressLine1 || currentQuotation.customer?.address || ''}, ${rec.district || currentQuotation.customer?.district || ''}, ${rec.state || currentQuotation.customer?.state || 'TELANGANA'}
 📱 *Mobile:* ${rec.mobile || currentQuotation.customer?.phone || currentQuotation.customer?.mobile || ''}
-📑 *Receipt No:* ${rec.receiptNo || currentQuotation.customer?.consumerNo || currentQuotation.refNo || '32'}
+📑 *Receipt No:* ${rec.receiptNo || currentQuotation.masterRefNo || generateMasterRefNo(extractSequenceNumber(currentQuotation))}
 📅 *Date:* ${rec.receiptDate || currentQuotation.date || ''}
 ⚡ *System Capacity:* ${rec.capacityKw || currentQuotation.system?.capacityKw || 5} kWp
 

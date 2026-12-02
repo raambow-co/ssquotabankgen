@@ -122,8 +122,8 @@ export const srimaanCustomerSettings = {
 export function convertToCustomerFormat(data) {
   if (!data) return { quotation: null, settings: srimaanCustomerSettings };
 
-  const dcKw = parseFloat(data.system?.capacityKw) || 5.0;
-  const panelWattage = parseFloat(data.system?.panelWattage) || 540;
+  const dcKw = parseFloat(data.system?.capacityKw) || 3.0;
+  const panelWattage = parseFloat(data.system?.panelWattage) || 600;
   const panelCount = parseInt(data.system?.panelsCount) || Math.ceil((dcKw * 1000) / panelWattage);
 
   // Compute energy generation

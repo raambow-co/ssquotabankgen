@@ -29,9 +29,9 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
         : defaultCost
     );
 
-    const capacity = Number(system.capacityKw || 5);
-    const panelsCount = Number(system.panelsCount || (capacity * 2));
-    const moduleBrand = system.moduleBrand || "Waaree Energies 550Wp TOPCon";
+    const capacity = Number(system.capacityKw || 3);
+    const panelsCount = Number(system.panelsCount || Math.max(1, Math.round((capacity * 1000) / (Number(system.panelWattage) || 600))));
+    const moduleBrand = system.moduleBrand || "Waaree Energies 600Wp TOPCon";
     const inverterBrand = system.inverterBrand || `${capacity} KW On-Grid Inverter`;
 
     // Invoice No starts from SSS-YYYY-YY-PO# (Master Ref No), NOT the USC number!
@@ -97,10 +97,10 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
       pinCode: customer.pinCode || customer.pincode || '',
       mobile: customer.phone || customer.mobile || '',
       consumerNo: customer.consumerNo || quotation?.refNo || '',
-      capacityKw: Number(system.capacityKw || 5),
-      panelsCount: Number(system.panelsCount || ((system.capacityKw || 5) * 2)),
-      moduleBrand: system.moduleBrand || "Waaree Energies 550Wp TOPCon",
-      inverterBrand: system.inverterBrand || `${system.capacityKw || 5} KW On-Grid Inverter`,
+      capacityKw: Number(system.capacityKw || 3),
+      panelsCount: Number(system.panelsCount || Math.max(1, Math.round((Number(system.capacityKw || 3) * 1000) / (Number(system.panelWattage) || 600)))),
+      moduleBrand: system.moduleBrand || "Waaree Energies 600Wp TOPCon",
+      inverterBrand: system.inverterBrand || `${system.capacityKw || 3} KW On-Grid Inverter`,
       totalCost: defaultCost,
       hsnGoods: '8504',
       sacServices: '9954',

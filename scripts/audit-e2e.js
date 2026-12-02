@@ -176,13 +176,20 @@ assert(invoiceGST.totalProjectCost === 220000, 'Invoice total matches 220000');
 const invoiceWords = numberToWordsINR(220000);
 assert(invoiceWords.includes('TWO LAKH TWENTY THOUSAND'), 'Invoice words include TWO LAKH TWENTY THOUSAND');
 
-// Verify GST Invoice Number starts from SSS-2026-27-PO# instead of USC number
+// Verify GST Invoice Number & Receipt Number start from SSS-2026-27-PO# instead of USC or 3-digit numbers
 import { INITIAL_QUOTATION_DATA, INITIAL_SAVED_QUOTATIONS } from '../src/data/defaultData.js';
 assert(INITIAL_QUOTATION_DATA.invoice?.invoiceNo === 'SSS-2026-27-001', 'Default quote 1 invoiceNo is SSS-2026-27-001');
 assert(INITIAL_SAVED_QUOTATIONS[1].invoice?.invoiceNo === 'SSS-2026-27-002', 'Default quote 2 invoiceNo is SSS-2026-27-002');
 assert(INITIAL_SAVED_QUOTATIONS[2].invoice?.invoiceNo === 'SSS-2026-27-003', 'Default quote 3 invoiceNo is SSS-2026-27-003');
 assert(!INITIAL_QUOTATION_DATA.invoice?.invoiceNo.includes('TSNPDCL'), 'Invoice No does not contain raw USC number');
-console.log('✅ [PASS] GST Invoice number starts with SSS-2026-27-PO# (isolated from USC service connection number)');
+assert(INITIAL_QUOTATION_DATA.receipt?.receiptNo === 'SSS-2026-27-001', 'Default quote 1 receiptNo is SSS-2026-27-001');
+assert(INITIAL_SAVED_QUOTATIONS[1].receipt?.receiptNo === 'SSS-2026-27-002', 'Default quote 2 receiptNo is SSS-2026-27-002');
+assert(INITIAL_SAVED_QUOTATIONS[2].receipt?.receiptNo === 'SSS-2026-27-003', 'Default quote 3 receiptNo is SSS-2026-27-003');
+assert(INITIAL_QUOTATION_DATA.system.capacityKw === 3, 'Default capacity is 3 kW');
+assert(INITIAL_QUOTATION_DATA.system.panelsCount === 5, 'Default modules count is 5');
+assert(INITIAL_QUOTATION_DATA.system.panelWattage === 600, 'Default panel wattage is 600 Wp');
+assert(INITIAL_QUOTATION_DATA.customer.connectedLoad === '0', 'Default Sanctioned Connected Load is 0');
+console.log('✅ [PASS] Default 3kW / 5 modules / 600Wp, Connected Load = 0, and Receipt/Invoice SSS-2026-27-PO# verified');
 console.log('✅ [PASS] GST Invoice HSN 8504 & SAC 9954 bifurcation strictly verified for ₹2,20,000');
 
 // 9. Audit DISCOM Synchronization Package (3 Documents)

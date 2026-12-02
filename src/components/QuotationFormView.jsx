@@ -119,8 +119,8 @@ export const QuotationFormView = ({
     const netCost = customerCost - subsidy;
     const bankNet = bankCost - subsidy;
     const payback = calculatePayback(netCost, energy.energyPerYear, formData.pricing.electricityTariff);
-    const panelWattage = parseFloat(formData.system.panelWattage) || 540;
-    const panelsCount = preset.panels || Math.max(1, Math.round((kw * 1000) / panelWattage));
+    const panelWattage = parseFloat(formData.system.panelWattage) || 600;
+    const panelsCount = Math.max(1, Math.round((kw * 1000) / panelWattage));
     const moduleBrand = formData.system.moduleBrand || 'Adani Solar';
 
     // Update BOM descriptions with new capacity and Item 1 quantity
@@ -187,7 +187,7 @@ export const QuotationFormView = ({
     const energy = calculateEnergyMetrics(val);
     const area = calculateArea(val);
     const subsidy = isDomestic ? calculateSubsidy(val, formData.customer?.category) : 0;
-    const panelWattage = parseFloat(formData.system.panelWattage) || 540;
+    const panelWattage = parseFloat(formData.system.panelWattage) || 600;
     const recommendedPanels = Math.max(1, Math.round((val * 1000) / panelWattage));
     const moduleBrand = formData.system.moduleBrand || 'Adani Solar';
 
@@ -244,7 +244,7 @@ export const QuotationFormView = ({
 
   // Handle Solar PV Module Brand selection
   const handleModuleBrandChange = (brand) => {
-    const wattage = formData.system.panelWattage || 540;
+    const wattage = formData.system.panelWattage || 600;
     const desc = `Solar PV module: ${wattage}Wp TOPCon / Mono PERC DCR (${brand})`;
     const updatedBom = [...formData.bom];
     if (updatedBom[0]) {
@@ -296,7 +296,7 @@ export const QuotationFormView = ({
   const handlePanelWattageBlur = () => {
     const valStr = String(formData.system.panelWattage ?? '').trim();
     if (valStr === '' || isNaN(Number(valStr)) || Number(valStr) <= 0) {
-      handlePanelWattageChange('540');
+      handlePanelWattageChange('600');
     }
   };
 
@@ -337,9 +337,9 @@ export const QuotationFormView = ({
 
   const handlePanelsCountBlur = () => {
     const count = parseInt(formData.system.panelsCount, 10);
-    const wattage = parseFloat(formData.system.panelWattage) || 540;
+    const wattage = parseFloat(formData.system.panelWattage) || 600;
     if (!count || count <= 0) {
-      const fallbackCount = Math.max(1, Math.round((Number(formData.system.capacityKw || 1) * 1000) / wattage));
+      const fallbackCount = Math.max(1, Math.round((Number(formData.system.capacityKw || 3) * 1000) / wattage));
       handlePanelsCountChange(String(fallbackCount));
     } else {
       setFormData(prev => ({
@@ -438,7 +438,7 @@ export const QuotationFormView = ({
 
   const capacity = formData.system.capacityKw;
   const isDomestic = isDomesticCategory(formData.customer?.category);
-  const panels = formData.system.panelsCount || (capacity * 2);
+  const panels = formData.system.panelsCount || 5;
   const bankCost = formData.pricing.bankCost !== undefined ? formData.pricing.bankCost : (formData.pricing.totalCost || 0);
   const customerCost = formData.pricing.customerCost !== undefined ? formData.pricing.customerCost : (formData.pricing.totalCost || 0);
   const subsidy = formData.pricing.subsidyAmount || 0;
@@ -716,9 +716,9 @@ export const QuotationFormView = ({
                   </label>
                   <input
                     type="text"
-                    value={formData.customer.connectedLoad}
+                    value={formData.customer.connectedLoad ?? '0'}
                     onChange={(e) => updateField('customer', 'connectedLoad', e.target.value)}
-                    placeholder="e.g. 5 kW"
+                    placeholder="e.g. 0 kW"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
@@ -896,7 +896,7 @@ export const QuotationFormView = ({
                       Number of Solar Modules
                     </label>
                     <span className="text-[10px] text-emerald-700 font-bold">
-                      {formData.system.panelsCount ? `${formData.system.panelsCount} × ${formData.system.panelWattage || 540}Wp = ${((Number(formData.system.panelsCount) * (formData.system.panelWattage || 540)) / 1000).toFixed(2)} kWp DC` : ''}
+                      {formData.system.panelsCount ? `${formData.system.panelsCount} × ${formData.system.panelWattage || 600}Wp = ${((Number(formData.system.panelsCount) * (formData.system.panelWattage || 600)) / 1000).toFixed(2)} kWp DC` : ''}
                     </span>
                   </div>
                   <input
@@ -910,15 +910,15 @@ export const QuotationFormView = ({
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                   <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1">
-                    <span>{formData.system.panelWattage || 540}W TOPCon / Mono PERC</span>
+                    <span>{formData.system.panelWattage || 600}W TOPCon / Mono PERC</span>
                     {formData.system.panelsCount && (
                       <button
                         type="button"
-                        onClick={() => handleCapacityChange(((Number(formData.system.panelsCount) * (formData.system.panelWattage || 540)) / 1000).toFixed(1))}
+                        onClick={() => handleCapacityChange(((Number(formData.system.panelsCount) * (formData.system.panelWattage || 600)) / 1000).toFixed(1))}
                         className="text-blue-600 hover:text-blue-800 underline font-semibold cursor-pointer"
                         title="Sync System Capacity to match this module count"
                       >
-                        Sync Capacity ({((Number(formData.system.panelsCount) * (formData.system.panelWattage || 540)) / 1000).toFixed(1)} kWp)
+                        Sync Capacity ({((Number(formData.system.panelsCount) * (formData.system.panelWattage || 600)) / 1000).toFixed(1)} kWp)
                       </button>
                     )}
                   </div>
@@ -955,7 +955,7 @@ export const QuotationFormView = ({
                         Single Solar Panel Wattage (Wp) <span className="text-red-500">*</span>
                       </label>
                       <span className="text-[10px] text-emerald-700 font-bold">
-                        e.g. 540 / 620 Wp
+                        e.g. 600 / 540 Wp
                       </span>
                     </div>
                     <input
@@ -965,7 +965,7 @@ export const QuotationFormView = ({
                       value={formData.system.panelWattage ?? ''}
                       onChange={(e) => handlePanelWattageChange(e.target.value)}
                       onBlur={handlePanelWattageBlur}
-                      placeholder="Enter single panel watt (e.g. 540, 620)"
+                      placeholder="Enter single panel watt (e.g. 600, 540)"
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 font-mono font-bold text-xs focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
                     />
                     <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
@@ -1490,9 +1490,9 @@ export const QuotationFormView = ({
                       </label>
                       <input
                         type="text"
-                        value={formData.receipt?.receiptNo || formData.customer?.consumerNo || formData.refNo || '32'}
+                        value={formData.receipt?.receiptNo ?? formData.masterRefNo ?? 'SSS-2026-27-001'}
                         onChange={(e) => updateReceiptField('receiptNo', e.target.value)}
-                        placeholder="Receipt #"
+                        placeholder="e.g. SSS-2026-27-001"
                         className="w-full px-3 py-2 border border-slate-300 focus:border-slate-900 rounded-lg text-slate-900 font-mono font-bold text-xs bg-white focus:outline-none"
                       />
                       <span className="text-[10px] text-slate-400 mt-1 block">

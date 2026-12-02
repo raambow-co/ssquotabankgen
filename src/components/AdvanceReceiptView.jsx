@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { formatINR, numberToWordsINR, isDomesticCategory } from '../utils/calculations';
+import { formatINR, numberToWordsINR, isDomesticCategory, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
 import { 
   Edit3, 
   Check, 
@@ -38,8 +38,24 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
         : Math.max(0, cost - adv)
     );
 
+    // Receipt No starts from SSS-YYYY-YY-PO# (Master Ref No), NOT the USC number or first 3 digits of USC!
+    const defaultMasterPoNo = quotation?.masterRefNo || generateMasterRefNo(extractSequenceNumber(quotation));
+    const uscDigits = String(customer.consumerNo || quotation?.refNo || '').replace(/\D/g, '');
+    const first3UscDigits = uscDigits.length >= 3 ? uscDigits.slice(0, 3) : '';
+    const isUscOrLegacyNo = (val) => {
+      if (!val) return true;
+      const trimmed = String(val).trim();
+      if (trimmed === customer.consumerNo || trimmed === quotation?.refNo) return true;
+      if (/^(TSNPDCL|TSSPDCL|APEPDCL|TG|AP)/i.test(trimmed)) return true;
+      if (first3UscDigits && trimmed === first3UscDigits) return true;
+      return false;
+    };
+    const effectiveReceiptNo = (initialReceipt.receiptNo && !isUscOrLegacyNo(initialReceipt.receiptNo))
+      ? initialReceipt.receiptNo
+      : defaultMasterPoNo;
+
     return {
-      receiptNo: initialReceipt.receiptNo || customer.consumerNo || '',
+      receiptNo: effectiveReceiptNo,
       receiptDate: initialReceipt.receiptDate || quotation?.date || '',
       customerName: initialReceipt.customerName !== undefined ? initialReceipt.customerName : (customer.name || ''),
       addressLine1: initialReceipt.addressLine1 !== undefined ? initialReceipt.addressLine1 : (customer.addressLine1 || customer.address || ''),
@@ -49,7 +65,7 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
       mobile: initialReceipt.mobile !== undefined ? initialReceipt.mobile : (customer.phone || customer.mobile || ''),
       email: initialReceipt.email !== undefined ? initialReceipt.email : (customer.email || ''),
       consumerNo: initialReceipt.consumerNo !== undefined ? initialReceipt.consumerNo : (customer.consumerNo || ''),
-      capacityKw: initialReceipt.capacityKw || system.capacityKw || system.capacity || 5,
+      capacityKw: initialReceipt.capacityKw || system.capacityKw || system.capacity || 3,
       projectCost: cost,
       advanceAmount: adv,
       balanceAmount: bal,
@@ -70,7 +86,7 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
   // Sync state if quotation prop changes
   useEffect(() => {
     setReceiptData(getInitialState());
-  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost]);
+  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost, quotation?.masterRefNo]);
 
   // Handle generic field change
   const handleChange = (field, value) => {
@@ -94,8 +110,9 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
 
   // Reset to default quotation bank values
   const handleReset = () => {
+    const defaultMasterPoNo = quotation?.masterRefNo || generateMasterRefNo(extractSequenceNumber(quotation));
     const defaultState = {
-      receiptNo: customer.consumerNo || '',
+      receiptNo: defaultMasterPoNo,
       receiptDate: quotation?.date || '',
       customerName: customer.name || '',
       addressLine1: customer.addressLine1 || customer.address || '',
@@ -105,7 +122,7 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
       mobile: customer.phone || customer.mobile || '',
       email: customer.email || '',
       consumerNo: customer.consumerNo || '',
-      capacityKw: system.capacityKw || system.capacity || 5,
+      capacityKw: system.capacityKw || system.capacity || 3,
       projectCost: defaultBankCost,
       advanceAmount: Math.round(defaultBankCost * 0.1),
       balanceAmount: Math.max(0, defaultBankCost - Math.round(defaultBankCost * 0.1)),
@@ -404,7 +421,7 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
                   <div className="p-2 font-bold text-gray-900 bg-slate-50/50 flex items-center">
                     Receipt No
                   </div>
-                  <div className="p-2 font-mono font-black text-black text-center flex items-center justify-center text-[10.5pt]">
+                  <div className="px-1.5 py-2 font-mono font-black text-black text-center flex items-center justify-center text-[9pt] whitespace-nowrap">
                     {isInlineEditing ? (
                       <input
                         type="text"

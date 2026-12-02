@@ -16,8 +16,8 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
   const initialDiscom = quotation?.discom || {};
 
   const capacity = Number(system.capacityKw || 3);
-  const panelsCount = Number(system.panelsCount || (capacity <= 3 ? 6 : Math.ceil((capacity * 1000) / 550)));
-  const defaultPanelWattage = system.panelWattage || 550;
+  const defaultPanelWattage = system.panelWattage || 600;
+  const panelsCount = Number(system.panelsCount || Math.max(1, Math.round((capacity * 1000) / defaultPanelWattage)));
   const totalKwp = ((panelsCount * defaultPanelWattage) / 1000).toFixed(2);
   const cost = Number(pricing.bankCost !== undefined ? pricing.bankCost : (pricing.totalCost || pricing.customerCost || 0));
 

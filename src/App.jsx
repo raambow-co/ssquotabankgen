@@ -192,15 +192,16 @@ export function AppContent() {
     const masterRef = generateMasterRefNo(nextSeq);
     const randomSeq = Math.floor(Math.random() * 8999999) + 1000000;
     const initialConsumerNo = `TSNPDCL-${randomSeq}`;
-    const initialKw = 5;
+    const initialKw = 3;
     const energy = calculateEnergyMetrics(initialKw);
     const area = calculateArea(initialKw);
     const subsidy = calculateSubsidy(initialKw);
-    const customerCost = 420000;
-    const bankCost = 475000;
-    const panelWattage = 540;
-    const panels = Math.ceil((initialKw * 1000) / panelWattage);
+    const customerCost = 260000;
+    const bankCost = 295000;
+    const panelWattage = 600;
+    const panels = Math.ceil((initialKw * 1000) / panelWattage); // 5 modules (3000Wp / 600Wp)
     const moduleBrand = "Waaree Energies";
+    const payback = calculatePayback(customerCost - subsidy, Number(energy.energyPerYear), 8);
 
     const newQuote = {
       id: `quote-${Date.now()}`,
@@ -220,7 +221,7 @@ export function AppContent() {
         phone: "",
         email: "",
         consumerNo: initialConsumerNo,
-        connectedLoad: `${initialKw} kW`,
+        connectedLoad: "0",
         phase: "Single Phase (1-Phase 230V)",
         rooftopType: "RCC Flat Concrete Terrace",
         category: "Domestic Category"
@@ -250,11 +251,11 @@ export function AppContent() {
         afterSubsidyCost: customerCost - subsidy,
         bankNetCost: bankCost - subsidy,
         electricityTariff: 8,
-        annualSavings: 48000,
-        paybackYears: "4.0"
+        annualSavings: payback.annualSavings,
+        paybackYears: payback.paybackYears
       },
       receipt: {
-        receiptNo: String(Math.floor(Math.random() * 899) + 100),
+        receiptNo: masterRef,
         receiptDate: formatDateToPDFStyle(new Date()),
         advanceAmount: Math.round(customerCost * 0.1),
         paymentMode: "Bank Transfer / RTGS / NEFT / UPI",
@@ -325,6 +326,11 @@ export function AppContent() {
         ...quote.customer,
         name: `${quote.customer?.name || 'Customer'} (Copy)`,
         consumerNo: newConsumerNo
+      },
+      receipt: {
+        ...(quote.receipt || {}),
+        receiptNo: masterRef,
+        receiptDate: formatDateToPDFStyle(new Date())
       },
       invoice: {
         ...(quote.invoice || {}),
