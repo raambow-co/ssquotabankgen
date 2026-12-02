@@ -78,10 +78,10 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
       newMeterExportKvah: initialDiscom.newMeterExportKvah || '',
       protectiveSystem: 'YES',
 
-      // 5. SOLAR PV MODULE SPECIFICATIONS (Real Brand/Wp from Quotation; Serials filled post-delivery)
-      moduleMake: system.moduleBrand || 'Waaree Energies Ltd (Tier-1 ALMM)',
-      moduleType: system.moduleType || 'Mono PERC / N-Type TOPCon Bi-facial',
-      moduleWattage: `${defaultPanelWattage} Wp`,
+      // 5. SOLAR PV MODULE SPECIFICATIONS (Real Brand/Wp/Auto-Fill overrides preserved; Serials filled post-delivery)
+      moduleMake: initialDiscom.moduleMake || system.moduleBrand || 'Waaree Energies Ltd (Tier-1 ALMM)',
+      moduleType: initialDiscom.moduleType || system.moduleType || 'Mono PERC / N-Type TOPCon Bi-facial',
+      moduleWattage: initialDiscom.moduleWattage || `${defaultPanelWattage} Wp`,
       moduleCount: `${panelsCount} Nos`,
       moduleCapacityTotal: `${totalKwp} kWp`,
       moduleSerials: initialDiscom.moduleSerials && Array.isArray(initialDiscom.moduleSerials)
@@ -89,11 +89,11 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
         : Array(8).fill(''),
 
       // 6. GRID TIE INVERTER SPECIFICATIONS (Real Brand from Quotation; Serial filled post-delivery)
-      inverterMake: system.inverterBrand || 'Smart Grid-Tied Inverter',
+      inverterMake: initialDiscom.inverterMake || system.inverterBrand || 'Smart Grid-Tied Inverter',
       inverterSerial: initialDiscom.inverterSerial || '',
-      inverterCapacity: '550 VDC',
+      inverterCapacity: initialDiscom.inverterCapacity || '550 VDC',
       inverterInputVolt: initialDiscom.inverterInputVolt || '',
-      inverterOutputVolt: '240 V',
+      inverterOutputVolt: initialDiscom.inverterOutputVolt || '240 V',
       antiIslanding: 'YES',
       ceigApproval: initialDiscom.ceigApproval || (capacity <= 75 ? 'N/A (Exempted - Capacity <= 75 kW)' : ''),
 

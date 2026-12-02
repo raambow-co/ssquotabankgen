@@ -1,10 +1,14 @@
-import React, { useState, useEffect, useRef, Component } from 'react';
+import React, { useState, useEffect, useRef, Component, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
 import { QuotationFormView } from './components/QuotationFormView';
 import { ProposalPreviewModal } from './components/ProposalPreviewModal';
 import { SettingsModal } from './components/SettingsModal';
 import { LoginView } from './components/LoginView';
+
+const OcrDevTestView = import.meta.env.DEV
+  ? React.lazy(() => import('./components/OcrDevTestView'))
+  : () => null;
 import ASSETS from './assets/assetsData';
 import { 
   INITIAL_QUOTATION_DATA, 
@@ -17,6 +21,7 @@ import {
 } from './data/defaultData';
 import { generateRefNo, generateMasterRefNo, formatDateToPDFStyle, calculateSubsidy, calculateEnergyMetrics, calculateArea, calculatePayback } from './utils/calculations';
 import { syncMasterCustomerToSubDocuments } from './utils/customerSync';
+import { terminateOcrWorker } from './services/ocrService';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { 
   saveQuotationToCloud, 
@@ -576,6 +581,12 @@ export function AppContent({ user, onLogout }) {
             onUpdateQuotation={handleUpdateActiveQuotation}
           />
         )}
+
+        {import.meta.env.DEV && currentView === 'ocr-dev' && (
+          <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading Dev OCR Lab...</div>}>
+            <OcrDevTestView onBack={() => setCurrentView('dashboard')} />
+          </Suspense>
+        )}
       </main>
 
       {/* Global Settings Modal */}
@@ -632,6 +643,11 @@ export function App() {
   const handleLogout = async () => {
     unauthorizedFlagRef.current = false;
     setAuthError('');
+    try {
+      await terminateOcrWorker();
+    } catch {
+      // Ignore worker teardown error
+    }
     await logoutUser();
     setAuthUser(null);
     setAuthStatus('unauthenticated');

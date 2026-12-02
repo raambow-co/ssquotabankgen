@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { formatINR, numberToWordsINR, calculateGSTBreakdown, isDomesticCategory, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
 import { INVOICE_CUSTOMER_FIELD_MAP, resolveSyncedCustomerField } from '../utils/customerSync';
+import { extractNormalizedEquipmentSerials, buildGstInvoiceEquipmentPagination } from '../utils/documentValidation';
 import { 
   FileText, 
   RotateCcw, 
@@ -10,7 +11,7 @@ import {
   Check
 } from 'lucide-react';
 
-export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
+export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) => {
   const customer = quotation?.customer || {};
   const system = quotation?.system || {};
   const pricing = quotation?.pricing || {};
@@ -159,6 +160,81 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
   // Compute statutory 70:30 GST breakdown strictly on 100% full invoice amount
   const gst = calculateGSTBreakdown(Number(totalCost) || 0);
 
+  // Extract canonical Equipment Serial Numbers from shared quotation.discom state
+  const {
+    panelSerials,
+    inverterSerial,
+    countMismatch,
+    expectedPanelsCount,
+    hasDuplicateSerials,
+    equipmentRows
+  } = extractNormalizedEquipmentSerials(quotation);
+  const equipmentPagination = buildGstInvoiceEquipmentPagination(equipmentRows);
+
+  const handleEditEquipmentSerial = (kind, index, nextVal) => {
+    if (!onUpdateDiscom) return;
+    const prevDiscom = quotation?.discom || {};
+    if (kind === 'inverter') {
+      onUpdateDiscom({
+        ...prevDiscom,
+        inverterSerial: nextVal
+      });
+      return;
+    }
+    const updatedPanelSerials = [...panelSerials];
+    updatedPanelSerials[index] = nextVal;
+    onUpdateDiscom({
+      ...prevDiscom,
+      moduleSerials: updatedPanelSerials.filter((s) => String(s ?? '').trim() !== '')
+    });
+  };
+
+  const renderSerialValue = (row) => {
+    if (isInlineEditing && onUpdateDiscom) {
+      return (
+        <input
+          type="text"
+          value={row.serial}
+          onChange={(e) => handleEditEquipmentSerial(row.kind, row.index, e.target.value)}
+          className="font-mono font-bold text-black border-b border-dashed border-amber-600 bg-amber-50/50 outline-none w-full px-1 text-[7.5pt]"
+        />
+      );
+    }
+    return <span className="font-mono font-bold text-black break-all">{row.serial}</span>;
+  };
+
+  const renderTwoColumnRows = (items) => {
+    const half = Math.ceil(items.length / 2);
+    const leftItems = items.slice(0, half);
+    const rightItems = items.slice(half);
+    return Array.from({ length: half }).map((_, idx) => {
+      const left = leftItems[idx];
+      const right = rightItems[idx];
+      return (
+        <tr key={`pair-${left?.sNo ?? idx}`} className="border-t border-black text-black">
+          <td className="py-0.5 px-1.5 text-center font-bold border-r border-black w-8">
+            {left ? left.sNo : ''}
+          </td>
+          <td className="py-0.5 px-1.5 text-left font-semibold border-r border-black w-24">
+            {left ? left.equipment : ''}
+          </td>
+          <td className="py-0.5 px-1.5 text-left border-r-2 border-black">
+            {left ? renderSerialValue(left) : ''}
+          </td>
+          <td className="py-0.5 px-1.5 text-center font-bold border-r border-black w-8">
+            {right ? right.sNo : ''}
+          </td>
+          <td className="py-0.5 px-1.5 text-left font-semibold border-r border-black w-24">
+            {right ? right.equipment : ''}
+          </td>
+          <td className="py-0.5 px-1.5 text-left">
+            {right ? renderSerialValue(right) : ''}
+          </td>
+        </tr>
+      );
+    });
+  };
+
   return (
     <div className="w-full flex flex-col items-center">
       {/* ============================================================== */}
@@ -170,11 +246,24 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
             <FileText size={16} />
           </span>
           <div>
-            <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+            <div className="text-xs font-black text-slate-900 flex flex-wrap items-center gap-1.5">
               <span>Official GST Tax Invoice Generator</span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">
                 Invoice Total: ₹{formatINR(totalCost)}
               </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-300">
+                Serials: {panelSerials.length} Panel{panelSerials.length === 1 ? '' : 's'} + {inverterSerial ? '1 Inverter' : 'No Inverter'}
+              </span>
+              {(countMismatch || hasDuplicateSerials) && (
+                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold border border-amber-300">
+                  Verify: {panelSerials.length}/{expectedPanelsCount} panels
+                </span>
+              )}
+              {equipmentPagination.hasContinuation && (
+                <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 font-bold border border-indigo-200">
+                  {1 + equipmentPagination.continuationPages.length} Pages A4
+                </span>
+              )}
             </div>
             <div className="text-[10px] text-slate-500 font-medium">
               Statutory 70:30 Solar EPC Tax Invoice matching official government format.
@@ -523,7 +612,7 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
                 </tr>
 
                 {/* Total */}
-                <tr className="border-t-2 border-black bg-slate-50 font-black text-black text-[9.5pt]">
+                <tr className="border-t-2 border-black border-b-2 border-b-black bg-slate-50 font-black text-black text-[9.5pt]">
                   <td className="py-1.5 px-1.5 text-center font-black border-r-2 border-black">
                     Total
                   </td>
@@ -536,6 +625,82 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
                 </tr>
               </tbody>
             </table>
+
+            {/* SOLAR EQUIPMENT SERIAL NUMBER DETAILS (Unused Space Below Total Row) */}
+            <div className="mt-auto pt-2 flex flex-col justify-end">
+              <div className="border-t-2 border-black bg-slate-100 px-2.5 py-1 flex items-center justify-between text-[8pt] font-black uppercase tracking-wider text-black">
+                <span>SOLAR EQUIPMENT SERIAL NUMBER DETAILS</span>
+                {equipmentRows.length > 0 && (
+                  <span className="font-mono text-[7pt] font-bold normal-case text-gray-700">
+                    {panelSerials.length} Module{panelSerials.length === 1 ? '' : 's'}
+                    {inverterSerial ? ' + 1 Inverter' : ''}
+                  </span>
+                )}
+              </div>
+
+              {equipmentPagination.layoutMode === 'empty' && (
+                <div className="border-t border-black px-2.5 py-2 text-[7.5pt] text-gray-600 font-medium italic bg-white">
+                  No solar panel or inverter serial numbers recorded yet. Populate DCR Numbers &amp; Inverter Serial via Auto-Fill from Documents or the DISCOM &amp; Net-Meter tab.
+                </div>
+              )}
+
+              {equipmentPagination.layoutMode === 'single-column' && (
+                <table className="w-full border-collapse text-[7.5pt] border-t border-black">
+                  <thead>
+                    <tr className="bg-white border-b border-black font-black text-black text-[7.5pt]">
+                      <th className="py-0.5 px-2 text-center border-r border-black w-12">S.No.</th>
+                      <th className="py-0.5 px-2.5 text-left border-r border-black w-36">Equipment</th>
+                      <th className="py-0.5 px-2.5 text-left">Serial Number</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white text-black">
+                    {equipmentPagination.page1Items.map((row) => (
+                      <tr key={`${row.kind}-${row.sNo}`} className="border-b border-black last:border-b-0">
+                        <td className="py-0.5 px-2 text-center font-bold border-r border-black">
+                          {row.sNo}
+                        </td>
+                        <td className="py-0.5 px-2.5 text-left font-semibold border-r border-black">
+                          {row.equipment}
+                        </td>
+                        <td className="py-0.5 px-2.5 text-left">
+                          {renderSerialValue(row)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+
+              {equipmentPagination.layoutMode === 'two-column' && (
+                <>
+                  <table className="w-full border-collapse text-[7pt] border-t border-black">
+                    <thead>
+                      <tr className="bg-white border-b border-black font-black text-black text-[7pt]">
+                        <th className="py-0.5 px-1.5 text-center border-r border-black w-8">S.No</th>
+                        <th className="py-0.5 px-1.5 text-left border-r border-black w-24">Equipment</th>
+                        <th className="py-0.5 px-1.5 text-left border-r-2 border-black">Serial Number</th>
+                        <th className="py-0.5 px-1.5 text-center border-r border-black w-8">S.No</th>
+                        <th className="py-0.5 px-1.5 text-left border-r border-black w-24">Equipment</th>
+                        <th className="py-0.5 px-1.5 text-left">Serial Number</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white text-black">
+                      {renderTwoColumnRows(equipmentPagination.page1Items)}
+                    </tbody>
+                  </table>
+                  {equipmentPagination.hasContinuation && (
+                    <div className="border-t border-black bg-slate-50 px-2.5 py-0.5 text-[7pt] font-bold text-black flex items-center justify-between">
+                      <span>
+                        Showing S.No. 1–{equipmentPagination.page1Items.length} of {equipmentRows.length} equipment serial numbers.
+                      </span>
+                      <span className="uppercase tracking-wide">
+                        Continued on Page 2 (Annexure) →
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           {/* Amount Chargeable in Words */}
@@ -594,6 +759,95 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
 
         </div>
       </div>
+
+      {/* ============================================================== */}
+      {/* CONTINUATION ANNEXURE A4 SHEET(S) FOR LARGE INSTALLATIONS       */}
+      {/* ============================================================== */}
+      {equipmentPagination.continuationPages.map((chunk, pageIdx) => (
+        <div
+          key={`gst-serial-annexure-${pageIdx + 2}`}
+          className="a4-preview-sheet mt-6 print:mt-0 p-6 sm:p-8 bg-white text-black font-sans relative overflow-hidden w-[210mm] min-h-[297mm] mx-auto shadow-lg flex flex-col justify-between"
+        >
+          <div className="border-[2px] border-black h-full flex flex-col p-0 overflow-hidden text-[9pt]">
+            {/* Top Header */}
+            <div className="py-1.5 px-3 border-b-2 border-black flex items-center justify-between bg-white">
+              <span className="text-xs sm:text-sm font-black tracking-wider uppercase font-serif text-black">
+                GST INVOICE — SOLAR EQUIPMENT SERIAL NUMBER ANNEXURE
+              </span>
+              <span className="text-[8pt] font-mono font-bold text-black">
+                Page {pageIdx + 2} of {1 + equipmentPagination.continuationPages.length}
+              </span>
+            </div>
+
+            {/* Reference Summary Header */}
+            <div className="grid grid-cols-12 border-b-2 border-black bg-slate-50 text-[8pt]">
+              <div className="col-span-6 p-2 border-r-2 border-black space-y-0.5">
+                <div className="font-black text-[#c2410c] uppercase">SRIMAAN SOLAR SOLUTIONS</div>
+                <div className="font-bold text-black">
+                  Customer: <span className="uppercase">{customerName}</span>
+                </div>
+                <div className="font-mono font-bold text-black">
+                  USC / Consumer No.: {consumerNo}
+                </div>
+              </div>
+              <div className="col-span-6 p-2 space-y-0.5">
+                <div className="font-mono font-bold text-black">
+                  Invoice No: {invoiceNo} &nbsp;|&nbsp; Dated: {invoiceDate}
+                </div>
+                <div className="font-semibold text-gray-800">
+                  Modules: {moduleBrand} ({panelsCount} Nos)
+                </div>
+                <div className="font-semibold text-gray-800">
+                  Inverter: {inverterBrand}
+                </div>
+              </div>
+            </div>
+
+            {/* Remaining Serial Numbers Grid */}
+            <div className="flex-1 flex flex-col justify-start border-b-2 border-black">
+              <div className="bg-slate-100 border-b border-black px-2.5 py-1 flex items-center justify-between text-[8pt] font-black uppercase tracking-wider text-black">
+                <span>
+                  SOLAR EQUIPMENT SERIAL NUMBER DETAILS (CONTINUED: S.NO. {chunk[0]?.sNo}–{chunk[chunk.length - 1]?.sNo})
+                </span>
+                <span className="font-mono text-[7.5pt] font-bold normal-case">
+                  Total Recorded: {panelSerials.length} Panel{panelSerials.length === 1 ? '' : 's'}{inverterSerial ? ' + 1 Inverter' : ''}
+                </span>
+              </div>
+
+              <table className="w-full border-collapse text-[7.5pt]">
+                <thead>
+                  <tr className="bg-white border-b border-black font-black text-black text-[7.5pt]">
+                    <th className="py-1 px-1.5 text-center border-r border-black w-9">S.No</th>
+                    <th className="py-1 px-1.5 text-left border-r border-black w-28">Equipment</th>
+                    <th className="py-1 px-1.5 text-left border-r-2 border-black">Serial Number</th>
+                    <th className="py-1 px-1.5 text-center border-r border-black w-9">S.No</th>
+                    <th className="py-1 px-1.5 text-left border-r border-black w-28">Equipment</th>
+                    <th className="py-1 px-1.5 text-left">Serial Number</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white text-black">
+                  {renderTwoColumnRows(chunk)}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Continuation Signatory Footer */}
+            <div className="p-2.5 flex items-center justify-between text-[8pt] bg-white">
+              <div className="text-gray-700 font-medium">
+                Certified true schedule of Solar PV Module &amp; Inverter serial numbers supplied against Invoice No. <strong className="font-mono text-black">{invoiceNo}</strong>.
+              </div>
+              <div className="text-center pr-4">
+                <div className="font-extrabold text-black uppercase text-[8pt] mb-4">
+                  FOR : SRIMAAN SOLAR SOLUTIONS
+                </div>
+                <div className="border-t border-black pt-0.5 font-bold text-black uppercase text-[8pt]">
+                  {signatoryName} (Authorised Signatory)
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, PlusCircle, Settings, Cloud, CloudOff, RefreshCw, LogOut } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Settings, Cloud, CloudOff, RefreshCw, LogOut, ScanText } from 'lucide-react';
 import ASSETS from '../assets/assetsData';
 
 export const Navbar = ({ currentView, onNavigate, onOpenSettings, cloudStatus = 'connected', lastSyncedAt, onLogout, userEmail }) => {
@@ -103,6 +103,22 @@ export const Navbar = ({ currentView, onNavigate, onOpenSettings, cloudStatus = 
             <Settings size={15} />
             <span className="hidden sm:inline">Settings</span>
           </button>
+
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={() => onNavigate('ocr-dev')}
+              className={`flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
+                currentView === 'ocr-dev'
+                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+              }`}
+              title="Development-Only Local OCR Testing View"
+            >
+              <ScanText size={15} />
+              <span className="hidden lg:inline">OCR Lab (Dev)</span>
+            </button>
+          )}
 
           {onLogout && (
             <button

@@ -585,12 +585,13 @@ M/s. SRIMAAN SOLAR SOLUTIONS
             </div>
           )}
 
-          {/* GST TAX INVOICE (1 PAGE A4) */}
+          {/* GST TAX INVOICE (1 PAGE A4 + OPTIONAL SERIAL ANNEXURE) */}
           {formatMode === 'invoice' && (
             <div className="document-page-wrapper shadow-2xl print:shadow-none">
               <GstInvoiceView 
                 quotation={currentQuotation} 
-                onUpdateInvoice={handleUpdateInvoice} 
+                onUpdateInvoice={handleUpdateInvoice}
+                onUpdateDiscom={handleUpdateDiscom}
               />
             </div>
           )}

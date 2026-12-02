@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { 
   ArrowLeft, Eye, Save, User, Zap, DollarSign, Clock, 
-  CheckCircle2, Plus, Trash2, RotateCcw, Sparkles, Building2, Receipt, FileText, Layers
+  CheckCircle2, Plus, Trash2, RotateCcw, Sparkles, Building2, Receipt, FileText, Layers,
+  AlertTriangle, Download
 } from 'lucide-react';
 import { 
   TELANGANA_DISTRICTS, ANDHRA_DISTRICTS, STATES_LIST, 
@@ -9,9 +10,23 @@ import {
 } from '../data/defaultData';
 import { 
   formatINR, formatINRDecimal, calculateSubsidy, isDomesticCategory, calculateEnergyMetrics, 
-  calculateArea, calculatePayback, calculateGSTBreakdown, generateRefNo, formatDateToPDFStyle 
+  calculateArea, calculatePayback, calculateGSTBreakdown, generateRefNo, formatDateToPDFStyle,
+  getExportFileName
 } from '../utils/calculations';
 import { syncMasterCustomerToSubDocuments } from '../utils/customerSync';
+import {
+  markFieldStatusClean,
+  applyAlternativeFieldValue
+} from '../utils/autofillEngine';
+import {
+  FORM_FIELD_REGISTRY,
+  evaluateAllDocumentsReadiness,
+  validateDocumentGeneration,
+  getFieldVisualStatus,
+  getSmartInputToneClasses
+} from '../utils/documentValidation';
+import { SmartFieldLabel } from './SmartFieldStatus';
+import { SmartAutoFillModal } from './SmartAutoFillModal';
 
 export const QuotationFormView = ({ 
   quotation, 
@@ -34,20 +49,52 @@ export const QuotationFormView = ({
       ifscCode: "SBIN0065049"
     }
   }));
-  const [activeTab, setActiveTab] = useState('client'); // 'client', 'system', 'pricing', 'milestones'
+  const [activeTab, setActiveTab] = useState('client'); // 'client', 'system', 'pricing', 'milestones', 'discom'
   const [savedSuccessMsg, setSavedSuccessMsg] = useState(false);
+  const [isSmartAutoFillOpen, setIsSmartAutoFillOpen] = useState(false);
+  const [autofillBanner, setAutofillBanner] = useState('');
+  const [extractionSummary, setExtractionSummary] = useState(null);
+  const [docValidationAlert, setDocValidationAlert] = useState('');
+  const [pendingGenerateConfirm, setPendingGenerateConfirm] = useState(null);
+  const [sessionInstallPhotos, setSessionInstallPhotos] = useState([]);
+
+  const toneCls = (fieldPath, base = 'w-full px-3 py-2 border rounded-lg text-slate-900 focus:outline-none') =>
+    `${base} ${getSmartInputToneClasses(getFieldVisualStatus(fieldPath, formData).tone)}`;
+
+  const handleMarkFieldVerified = (fieldPath) => {
+    setFormData((prev) => markFieldStatusClean(prev, fieldPath, 'verified'));
+  };
+
+  const handleUseAlternative = (fieldPath, altValue) => {
+    setFormData((prev) => applyAlternativeFieldValue(prev, fieldPath, altValue));
+  };
+
+  const jumpToField = (fieldPath) => {
+    const reg = FORM_FIELD_REGISTRY[fieldPath];
+    if (!reg) return;
+    setActiveTab(reg.tab);
+    setTimeout(() => {
+      if (typeof document !== 'undefined' && reg.elementId) {
+        const el = document.getElementById(reg.elementId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus?.();
+        }
+      }
+    }, 60);
+  };
 
   // Field updater (Enforces quotation number = Electricity Consumer Number UNC/USC)
   const updateField = (section, field, value) => {
     if ((section === 'customer' && field === 'consumerNo') || (!section && field === 'refNo')) {
-      setFormData(prev => ({
+      setFormData(prev => markFieldStatusClean({
         ...prev,
         refNo: value,
         customer: {
           ...prev.customer,
           consumerNo: value
         }
-      }));
+      }, 'customer.consumerNo', 'manual'));
       return;
     }
 
@@ -61,7 +108,7 @@ export const QuotationFormView = ({
         const newCustNet = Math.max(0, custCost - newSubsidy);
         const annualUnits = Number(prev.system.energyPerYear) || (kw * 1200);
         const payback = calculatePayback(newCustNet, annualUnits, Number(prev.pricing.electricityTariff) || 8);
-        return {
+        return markFieldStatusClean({
           ...prev,
           customer: {
             ...prev.customer,
@@ -75,19 +122,20 @@ export const QuotationFormView = ({
             annualSavings: payback.annualSavings,
             paybackYears: payback.paybackYears
           }
-        };
+        }, 'customer.category', 'manual');
       });
       return;
     }
 
     if (section) {
-      setFormData(prev => ({
+      const fieldPath = `${section}.${field}`;
+      setFormData(prev => markFieldStatusClean({
         ...prev,
         [section]: {
           ...prev[section],
           [field]: value
         }
-      }));
+      }, fieldPath, 'manual'));
     } else {
       setFormData(prev => ({
         ...prev,
@@ -98,13 +146,24 @@ export const QuotationFormView = ({
 
   // Receipt field updater
   const updateReceiptField = (field, value) => {
-    setFormData(prev => ({
+    setFormData(prev => markFieldStatusClean({
       ...prev,
       receipt: {
         ...(prev.receipt || {}),
         [field]: value
       }
-    }));
+    }, `receipt.${field}`, 'manual'));
+  };
+
+  // DISCOM field updater (marks field manual so future OCR uploads never overwrite it)
+  const updateDiscomField = (field, value) => {
+    setFormData(prev => markFieldStatusClean({
+      ...prev,
+      discom: {
+        ...(prev.discom || {}),
+        [field]: value
+      }
+    }, `discom.${field}`, 'manual'));
   };
 
   // Quick capacity preset handler
@@ -430,6 +489,50 @@ export const QuotationFormView = ({
   // Sync inherited customer fields safely before preview or save without resetting overrides
   const getSyncedFormData = () => syncMasterCustomerToSubDocuments(quotation, formData);
 
+  // Live per-document readiness (Bank, Customer, Receipt, GST Invoice, DISCOM, Excel)
+  const docReadiness = evaluateAllDocumentsReadiness(formData);
+
+  const handleGenerateDocument = (docType, skipVerifyConfirm = false) => {
+    const synced = getSyncedFormData();
+    const check = validateDocumentGeneration(docType, synced);
+
+    if (check.missingFields.length > 0) {
+      setPendingGenerateConfirm(null);
+      setDocValidationAlert(
+        `${check.label} is missing ${check.missingFields.length} required detail(s): ${check.missingFields.map((f) => f.label).join(', ')}.`
+      );
+      jumpToField(check.missingFields[0].path);
+      return;
+    }
+
+    if (check.verifyFields.length > 0 && !skipVerifyConfirm) {
+      setDocValidationAlert('');
+      setPendingGenerateConfirm({
+        docType,
+        label: check.label,
+        verifyFields: check.verifyFields
+      });
+      return;
+    }
+
+    setPendingGenerateConfirm(null);
+    setDocValidationAlert('');
+
+    if (docType === 'excel') {
+      if (typeof document !== 'undefined') {
+        const a = document.createElement('a');
+        a.href = '/DISCOM_REPORT.xlsx';
+        a.download = `${getExportFileName('discom', synced)}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+      return;
+    }
+
+    onLivePreview(synced, docType);
+  };
+
   // Save handler
   const handleSaveAndGenerate = () => {
     const synced = getSyncedFormData();
@@ -457,91 +560,263 @@ export const QuotationFormView = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-fadeIn">
       
       {/* Top Breadcrumb & Action Bar */}
-      <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={onBack}
-            className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
-            title="Back to Dashboard"
-          >
-            <ArrowLeft size={18} />
-          </button>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-                {formData.id ? 'Edit Solar Quotation' : 'Create New Solar Quotation'}
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-700 border border-slate-300">
-                {formData.refNo}
-              </span>
+      <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={onBack}
+              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition shrink-0"
+              title="Back to Dashboard"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 whitespace-nowrap">
+                  {formData.id ? 'Edit Solar Quotation' : 'Create New Solar Quotation'}
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-700 border border-slate-300 whitespace-nowrap">
+                  {formData.refNo}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Fill in client requirements, upload customer documents for auto-fill, or preview each independent document below.
+              </p>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Fill in client requirements and technical specifications to generate the 7-page proposal.
-            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsSmartAutoFillOpen(true)}
+              className="flex items-center space-x-1.5 px-4 py-2 border border-amber-500 bg-amber-400 text-[#0b132b] font-extrabold text-xs rounded-lg shadow-xs hover:bg-amber-300 transition cursor-pointer"
+              title="Upload electricity bill, Aadhaar, PAN, feasibility, DCR, inverter, or net meter documents to auto-fill fields"
+            >
+              <Sparkles size={14} className="text-[#0b132b]" />
+              <span>Auto-Fill from Documents</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveAndGenerate}
+              className="flex items-center space-x-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-lg shadow transition active:scale-95 cursor-pointer"
+            >
+              <Save size={15} />
+              <span>{savedSuccessMsg ? 'Saved! Opening...' : 'Save & View'}</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onLivePreview(getSyncedFormData(), 'bank')}
-            className="flex items-center space-x-1.5 px-3 py-2 border border-slate-800 bg-[#0b132b] text-amber-400 font-bold text-xs rounded-lg shadow-xs hover:bg-slate-800 transition cursor-pointer"
-            title="Preview 7-Page Techno-Commercial Bank Proposal"
-          >
-            <Eye size={14} className="text-amber-400" />
-            <span>Bank (7P)</span>
-          </button>
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+            Document Previews:
+          </span>
 
-          <button
-            type="button"
-            onClick={() => onLivePreview(getSyncedFormData(), 'customer')}
-            className="flex items-center space-x-1.5 px-3 py-2 border border-emerald-800 bg-[#064e3b] text-emerald-300 font-bold text-xs rounded-lg shadow-xs hover:bg-[#047857] transition cursor-pointer"
-            title="Preview 5-Page Visual Customer Proposal"
-          >
-            <Eye size={14} className="text-emerald-300" />
-            <span>Customer (5P)</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleGenerateDocument('bank')}
+              className="flex items-center space-x-1.5 px-3 py-1.5 border border-slate-800 bg-[#0b132b] text-amber-400 font-bold text-xs rounded-lg shadow-2xs hover:bg-slate-800 transition cursor-pointer"
+              title="Preview 7-Page Techno-Commercial Bank Proposal"
+            >
+              <Eye size={13} className="text-amber-400" />
+              <span>Bank (7P)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onLivePreview(getSyncedFormData(), 'receipt')}
-            className="flex items-center space-x-1.5 px-3 py-2 border border-amber-600 bg-amber-600 text-white font-bold text-xs rounded-lg shadow-xs hover:bg-amber-700 transition cursor-pointer"
-            title="Preview Official 1-Page Advance Payment Receipt"
-          >
-            <Receipt size={14} className="text-amber-100" />
-            <span>Receipt (1P)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateDocument('customer')}
+              className="flex items-center space-x-1.5 px-3 py-1.5 border border-emerald-800 bg-[#064e3b] text-emerald-300 font-bold text-xs rounded-lg shadow-2xs hover:bg-[#047857] transition cursor-pointer"
+              title="Preview 5-Page Visual Customer Proposal"
+            >
+              <Eye size={13} className="text-emerald-300" />
+              <span>Customer (5P)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onLivePreview(getSyncedFormData(), 'invoice')}
-            className="flex items-center space-x-1.5 px-3 py-2 border border-indigo-700 bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-xs hover:bg-indigo-800 transition cursor-pointer"
-            title="Preview Official 1-Page GST Tax Invoice"
-          >
-            <FileText size={14} className="text-indigo-200" />
-            <span>Invoice (1P)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateDocument('receipt')}
+              className="flex items-center space-x-1.5 px-3 py-1.5 border border-amber-600 bg-amber-600 text-white font-bold text-xs rounded-lg shadow-2xs hover:bg-amber-700 transition cursor-pointer"
+              title="Preview Official 1-Page Advance Payment Receipt"
+            >
+              <Receipt size={13} className="text-amber-100" />
+              <span>Receipt (1P)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onLivePreview(getSyncedFormData(), 'discom')}
-            className="flex items-center space-x-1.5 px-3 py-2 border border-teal-700 bg-teal-700 text-white font-bold text-xs rounded-lg shadow-xs hover:bg-teal-800 transition cursor-pointer"
-            title="Preview Official 3-Page DISCOM Synchronization Package (Annexure IV, V(b) & Part B)"
-          >
-            <Layers size={14} className="text-teal-200" />
-            <span>DISCOM (3P)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateDocument('invoice')}
+              className="flex items-center space-x-1.5 px-3 py-1.5 border border-indigo-700 bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-2xs hover:bg-indigo-800 transition cursor-pointer"
+              title="Preview Official 1-Page GST Tax Invoice"
+            >
+              <FileText size={13} className="text-indigo-200" />
+              <span>Invoice (1P)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleSaveAndGenerate}
-            className="flex items-center space-x-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-lg shadow transition active:scale-95 cursor-pointer"
-          >
-            <Save size={15} />
-            <span>{savedSuccessMsg ? 'Saved! Opening...' : 'Save & View'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateDocument('discom')}
+              className="flex items-center space-x-1.5 px-3 py-1.5 border border-teal-700 bg-teal-700 text-white font-bold text-xs rounded-lg shadow-2xs hover:bg-teal-800 transition cursor-pointer"
+              title="Preview Official 3-Page DISCOM Synchronization Package (Annexure IV, V(b) & Part B)"
+            >
+              <Layers size={13} className="text-teal-200" />
+              <span>DISCOM (3P)</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {docValidationAlert && (
+        <div className="bg-orange-50 border border-orange-300 rounded-xl px-4 py-3 text-xs text-orange-950 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle size={15} className="text-orange-700 shrink-0" />
+            <span>{docValidationAlert}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDocValidationAlert('')}
+            className="text-[11px] font-bold text-orange-800 hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {pendingGenerateConfirm && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={15} className="text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <strong>{pendingGenerateConfirm.label}</strong> has{' '}
+              <strong>{pendingGenerateConfirm.verifyFields.length}</strong> field(s) marked{' '}
+              <span className="font-bold text-amber-900">Verify</span>:{' '}
+              {pendingGenerateConfirm.verifyFields.map((f) => f.label).join(', ')}.
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                jumpToField(pendingGenerateConfirm.verifyFields[0].path);
+                setPendingGenerateConfirm(null);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold hover:bg-amber-100 cursor-pointer"
+            >
+              Review Fields
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateDocument(pendingGenerateConfirm.docType, true)}
+              className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-bold cursor-pointer"
+            >
+              Generate Anyway
+            </button>
+          </div>
+        </div>
+      )}
+
+      {extractionSummary && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-extrabold text-slate-900">
+              <Sparkles size={15} className="text-amber-600" />
+              <span>Auto-Fill Extraction Summary</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                {extractionSummary.docsProcessed} doc(s) processed
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Auto-filled: {extractionSummary.fieldsAutoFilled}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                Verify: {extractionSummary.fieldsNeedingVerification}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-300">
+                Bank Missing: {docReadiness.bank.missingFields.length} • DISCOM Missing: {docReadiness.discom.missingFields.length}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {extractionSummary.verifyPaths?.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => jumpToField(extractionSummary.verifyPaths[0])}
+                  className="px-2.5 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-[11px] cursor-pointer"
+                >
+                  View Verify Fields ({extractionSummary.verifyPaths.length})
+                </button>
+              )}
+              {(docReadiness.bank.missingFields.length > 0 || docReadiness.discom.missingFields.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    jumpToField(
+                      (docReadiness.bank.missingFields[0] || docReadiness.discom.missingFields[0]).path
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-md bg-orange-100 hover:bg-orange-200 text-orange-950 font-bold text-[11px] cursor-pointer"
+                >
+                  View Missing Fields
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setExtractionSummary(null)}
+                className="text-[11px] font-semibold text-slate-500 hover:underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+
+          {extractionSummary.failedDocs?.length > 0 && (
+            <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+              <strong>Could not process {extractionSummary.failedDocs.length} file(s):</strong>{' '}
+              {extractionSummary.failedDocs.map((f) => `${f.name} (${f.error})`).join('; ')}
+            </div>
+          )}
+
+          {extractionSummary.unmappedInfo?.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100">
+              {extractionSummary.unmappedInfo.map((info, idx) => (
+                <span
+                  key={`${info.key}-${idx}`}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-700"
+                >
+                  <strong>{info.label}:</strong> {info.value}
+                  {info.key === 'aadhaarResidentialAddress' && !formData.customer.addressLine1 && (
+                    <button
+                      type="button"
+                      onClick={() => updateField('customer', 'addressLine1', info.value)}
+                      className="ml-1 px-1.5 py-0.2 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer"
+                    >
+                      Use as Site Address
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(autofillBanner || sessionInstallPhotos.length > 0) && !extractionSummary && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={15} className="text-emerald-700 shrink-0" />
+            <span>
+              {autofillBanner || 'Temporary session photos attached.'}
+              {sessionInstallPhotos.length > 0 && ` • ${sessionInstallPhotos.length} installation photo(s) retained in current session memory only.`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAutofillBanner('')}
+            className="text-[11px] font-bold text-emerald-800 hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Main 2-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -550,53 +825,65 @@ export const QuotationFormView = ({
         <div className="lg:col-span-8 space-y-6">
           
           {/* Step Pill Navigation */}
-          <div className="flex overflow-x-auto no-scrollbar gap-2 p-1.5 bg-slate-100/90 rounded-xl border border-slate-200">
+          <div className="flex flex-wrap gap-1.5 p-1.5 bg-slate-100/90 rounded-xl border border-slate-200">
             <button
               onClick={() => setActiveTab('client')}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === 'client'
                   ? 'bg-[#0b132b] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
               <User size={14} />
-              <span>1. Client &amp; Site Details</span>
+              <span>1. Client &amp; Site</span>
             </button>
 
             <button
               onClick={() => setActiveTab('system')}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === 'system'
                   ? 'bg-[#0b132b] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
               <Zap size={14} />
-              <span>2. Solar System Specs (P2/P4)</span>
+              <span>2. System Specs</span>
             </button>
 
             <button
               onClick={() => setActiveTab('pricing')}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === 'pricing'
                   ? 'bg-[#0b132b] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
               <DollarSign size={14} />
-              <span>3. Pricing, Subsidy &amp; Receipt</span>
+              <span>3. Pricing &amp; Receipt</span>
             </button>
 
             <button
               onClick={() => setActiveTab('milestones')}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === 'milestones'
                   ? 'bg-[#0b132b] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
               <Clock size={14} />
-              <span>4. Milestones &amp; Notes (P7)</span>
+              <span>4. Schedule &amp; BOM</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('discom')}
+              className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                activeTab === 'discom'
+                  ? 'bg-[#0b132b] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+              }`}
+            >
+              <Layers size={14} />
+              <span>5. DISCOM &amp; Net-Meter</span>
             </button>
           </div>
 
@@ -615,9 +902,14 @@ export const QuotationFormView = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Customer Full Name <span className="text-red-500">*</span>
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.name"
+                    label="Customer Full Name"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <div className="flex gap-2">
                     <select
                       value={formData.customer.salutation || "Mr."}
@@ -631,11 +923,12 @@ export const QuotationFormView = ({
                       <option value="M/s.">M/s.</option>
                     </select>
                     <input
+                      id="field-customer-name"
                       type="text"
                       value={formData.customer.name}
                       onChange={(e) => updateField('customer', 'name', e.target.value)}
                       placeholder="e.g. Rajesh Varma"
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                      className={toneCls('customer.name', 'flex-1 px-3 py-2 border rounded-lg text-slate-900 focus:outline-none')}
                     />
                   </div>
                 </div>
@@ -654,15 +947,21 @@ export const QuotationFormView = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Mobile / WhatsApp Number <span className="text-red-500">*</span>
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.phone"
+                    label="Mobile / WhatsApp Number"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <input
+                    id="field-customer-phone"
                     type="text"
                     value={formData.customer.phone}
                     onChange={(e) => updateField('customer', 'phone', e.target.value)}
                     placeholder="e.g. +91 98490 12345"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.phone')}
                   />
                 </div>
 
@@ -680,15 +979,21 @@ export const QuotationFormView = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Full Installation Site Address <span className="text-red-500">*</span>
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.addressLine1"
+                    label="Full Installation Site Address"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <input
+                    id="field-customer-addressLine1"
                     type="text"
                     value={formData.customer.addressLine1}
                     onChange={(e) => updateField('customer', 'addressLine1', e.target.value)}
                     placeholder="e.g. Plot #112, Road #4, Gachibowli Hills, Hyderabad, Telangana - 500032"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.addressLine1')}
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">
                     Include Plot/Door No., Street, Area, City, and PIN code for DISCOM net-metering feasibility.
@@ -696,20 +1001,26 @@ export const QuotationFormView = ({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block font-semibold text-slate-700">
-                      Electricity Consumer Service No. (UNC / USC) <span className="text-red-500">*</span>
-                    </label>
-                    <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      ★ Official Quotation No.
-                    </span>
-                  </div>
+                  <SmartFieldLabel
+                    fieldPath="customer.consumerNo"
+                    label="Electricity Consumer Service No. (UNC / USC)"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                    rightSlot={
+                      <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                        ★ Official Quotation No.
+                      </span>
+                    }
+                  />
                   <input
+                    id="field-customer-consumerNo"
                     type="text"
                     value={formData.customer.consumerNo || ''}
                     onChange={(e) => updateField('customer', 'consumerNo', e.target.value)}
                     placeholder="e.g. TSNPDCL-04829104 or 1004829104"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.consumerNo', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono font-bold focus:outline-none')}
                   />
                   <span className="text-[10px] text-slate-500 mt-1 block">
                     Unique Consumer Number (UNC / USC) is automatically used as the Official Quotation Number across Bank &amp; Customer proposals.
@@ -717,29 +1028,39 @@ export const QuotationFormView = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Sanctioned Connected Load
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.connectedLoad"
+                    label="Sanctioned Connected Load"
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <input
+                    id="field-customer-connectedLoad"
                     type="text"
                     value={formData.customer.connectedLoad ?? '0'}
                     onChange={(e) => updateField('customer', 'connectedLoad', e.target.value)}
                     placeholder="e.g. 0 kW"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.connectedLoad')}
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Grid Connection Phase
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.phase"
+                    label="Grid Connection Phase"
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <select
+                    id="field-customer-phase"
                     value={formData.customer.phase}
                     onChange={(e) => {
                       updateField('customer', 'phase', e.target.value);
                       updateField('system', 'phase', e.target.value);
                     }}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.phase')}
                   >
                     <option value="Single Phase (1-Phase 230V)">Single Phase (1-Phase 230V)</option>
                     <option value="Three Phase (3-Phase 415V)">Three Phase (3-Phase 415V)</option>
@@ -751,6 +1072,7 @@ export const QuotationFormView = ({
                     Terrace / Rooftop Type
                   </label>
                   <select
+                    id="field-customer-rooftopType"
                     value={formData.customer.rooftopType}
                     onChange={(e) => {
                       updateField('customer', 'rooftopType', e.target.value);
@@ -766,13 +1088,19 @@ export const QuotationFormView = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    District
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.district"
+                    label="District"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <select
+                    id="field-customer-district"
                     value={formData.customer.district}
                     onChange={(e) => updateField('customer', 'district', e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.district')}
                   >
                     <optgroup label="Telangana Districts">
                       {TELANGANA_DISTRICTS.map(d => (
@@ -788,13 +1116,19 @@ export const QuotationFormView = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    State
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.state"
+                    label="State"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <select
+                    id="field-customer-state"
                     value={formData.customer.state}
                     onChange={(e) => updateField('customer', 'state', e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.state')}
                   >
                     {STATES_LIST.map(s => (
                       <option key={s} value={s}>{s}</option>
@@ -803,26 +1137,37 @@ export const QuotationFormView = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    PIN Code
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.pinCode"
+                    label="PIN Code"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <input
+                    id="field-customer-pinCode"
                     type="text"
                     value={formData.customer.pinCode}
                     onChange={(e) => updateField('customer', 'pinCode', e.target.value)}
                     placeholder="e.g. 503185"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.pinCode')}
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Tariff Category
-                  </label>
+                  <SmartFieldLabel
+                    fieldPath="customer.category"
+                    label="Tariff Category"
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                  />
                   <select
+                    id="field-customer-category"
                     value={formData.customer.category}
                     onChange={(e) => updateField('customer', 'category', e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('customer.category')}
                   >
                     <option value="Domestic Category">Domestic Category (Eligible for Govt Subsidy)</option>
                     <option value="Commercial Category">Commercial Category (Non-Subsidized)</option>
@@ -872,15 +1217,21 @@ export const QuotationFormView = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 {/* System Capacity (kWp) */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block font-semibold text-slate-700">
-                      System Capacity (kWp)
-                    </label>
-                    <span className="text-[10px] text-slate-500 font-medium">
-                      Inverter Rating / Grid Tie
-                    </span>
-                  </div>
+                  <SmartFieldLabel
+                    fieldPath="system.capacityKw"
+                    label="System Capacity (kWp)"
+                    required
+                    quotation={formData}
+                    onMarkVerified={handleMarkFieldVerified}
+                    onUseAlternative={handleUseAlternative}
+                    rightSlot={
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        Inverter Rating / Grid Tie
+                      </span>
+                    }
+                  />
                   <input
+                    id="field-system-capacityKw"
                     type="number"
                     step="0.1"
                     min="0.5"
@@ -888,7 +1239,7 @@ export const QuotationFormView = ({
                     onChange={(e) => handleCapacityChange(e.target.value)}
                     onBlur={handleCapacityBlur}
                     placeholder="Enter kWp (e.g. 3, 5, 10)"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    className={toneCls('system.capacityKw', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-bold focus:outline-none')}
                   />
                   <span className="text-[10px] text-slate-500 block mt-1">
                     Standard rooftop scale: 1 to 20 kWp
@@ -1114,20 +1465,28 @@ export const QuotationFormView = ({
                           </span>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-white shadow-2xs">
-                        Bank PO (Higher)
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {getFieldVisualStatus('pricing.bankCost', formData).tone === 'orange' && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-300">
+                            Required
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-white shadow-2xs">
+                          Bank PO (Higher)
+                        </span>
+                      </div>
                     </div>
 
                     <div>
                       <input
+                        id="field-pricing-bankCost"
                         type="number"
                         step="1000"
                         min="0"
                         value={formData.pricing.bankCost !== undefined ? formData.pricing.bankCost : (formData.pricing.totalCost ?? '')}
                         onChange={(e) => handlePriceChange('bankCost', e.target.value)}
                         placeholder="Enter Bank Project Cost (e.g. 475000)"
-                        className="w-full px-3 py-2.5 border-2 border-slate-300 focus:border-slate-900 rounded-lg text-slate-900 font-mono font-black text-base bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+                        className={toneCls('pricing.bankCost', 'w-full px-3 py-2.5 border-2 rounded-lg text-slate-900 font-mono font-black text-base focus:outline-none')}
                       />
                     </div>
 
@@ -1166,20 +1525,28 @@ export const QuotationFormView = ({
                           </span>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white shadow-2xs">
-                        Customer Quote
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {getFieldVisualStatus('pricing.customerCost', formData).tone === 'orange' && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-300">
+                            Required
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white shadow-2xs">
+                          Customer Quote
+                        </span>
+                      </div>
                     </div>
 
                     <div>
                       <input
+                        id="field-pricing-customerCost"
                         type="number"
                         step="1000"
                         min="0"
                         value={formData.pricing.customerCost !== undefined ? formData.pricing.customerCost : (formData.pricing.totalCost ?? '')}
                         onChange={(e) => handlePriceChange('customerCost', e.target.value)}
                         placeholder="Enter Customer Project Cost (e.g. 420000)"
-                        className="w-full px-3 py-2.5 border-2 border-emerald-300 focus:border-emerald-600 rounded-lg text-slate-900 font-mono font-black text-base bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        className={toneCls('pricing.customerCost', 'w-full px-3 py-2.5 border-2 rounded-lg text-slate-900 font-mono font-black text-base focus:outline-none')}
                       />
                     </div>
 
@@ -1473,6 +1840,7 @@ export const QuotationFormView = ({
                         </div>
                       </div>
                       <input
+                        id="field-receipt-advanceAmount"
                         type="number"
                         min="0"
                         step="1000"
@@ -1482,7 +1850,7 @@ export const QuotationFormView = ({
                           updateReceiptField('advanceAmount', valStr === '' ? '' : parseFloat(valStr));
                         }}
                         placeholder="e.g. 22000"
-                        className="w-full px-3 py-2 border-2 border-amber-300 focus:border-amber-600 rounded-lg text-slate-900 font-mono font-bold text-sm bg-white focus:outline-none"
+                        className={toneCls('receipt.advanceAmount', 'w-full px-3 py-2 border-2 rounded-lg text-slate-900 font-mono font-bold text-sm focus:outline-none')}
                       />
                       <span className="text-[10px] text-slate-500 mt-1 block">
                         Balance due: <strong className="font-mono text-slate-800">₹{formatINR(Math.max(0, (formData.pricing.bankCost || customerCost) - Number(formData.receipt?.advanceAmount !== undefined ? formData.receipt.advanceAmount : Math.round((formData.pricing.bankCost || customerCost) * 0.1))))}</strong> (computed on full project cost)
@@ -1491,15 +1859,21 @@ export const QuotationFormView = ({
 
                     {/* Receipt Number */}
                     <div>
-                      <label className="block font-bold text-slate-900 mb-1">
-                        Receipt Number
-                      </label>
+                      <SmartFieldLabel
+                        fieldPath="receipt.receiptNo"
+                        label="Receipt Number"
+                        required
+                        quotation={formData}
+                        onMarkVerified={handleMarkFieldVerified}
+                        onUseAlternative={handleUseAlternative}
+                      />
                       <input
+                        id="field-receipt-receiptNo"
                         type="text"
                         value={formData.receipt?.receiptNo ?? formData.masterRefNo ?? 'SSS-2026-27-001'}
                         onChange={(e) => updateReceiptField('receiptNo', e.target.value)}
                         placeholder="e.g. SSS-2026-27-001"
-                        className="w-full px-3 py-2 border border-slate-300 focus:border-slate-900 rounded-lg text-slate-900 font-mono font-bold text-xs bg-white focus:outline-none"
+                        className={toneCls('receipt.receiptNo', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono font-bold text-xs focus:outline-none')}
                       />
                       <span className="text-[10px] text-slate-400 mt-1 block">
                         Voucher / Receipt serial number
@@ -1508,15 +1882,21 @@ export const QuotationFormView = ({
 
                     {/* Receipt Date */}
                     <div>
-                      <label className="block font-bold text-slate-900 mb-1">
-                        Receipt Date
-                      </label>
+                      <SmartFieldLabel
+                        fieldPath="receipt.receiptDate"
+                        label="Receipt Date"
+                        required
+                        quotation={formData}
+                        onMarkVerified={handleMarkFieldVerified}
+                        onUseAlternative={handleUseAlternative}
+                      />
                       <input
+                        id="field-receipt-receiptDate"
                         type="text"
                         value={formData.receipt?.receiptDate || formData.date || ''}
                         onChange={(e) => updateReceiptField('receiptDate', e.target.value)}
                         placeholder="DD/MM/YYYY"
-                        className="w-full px-3 py-2 border border-slate-300 focus:border-slate-900 rounded-lg text-slate-900 text-xs bg-white focus:outline-none"
+                        className={toneCls('receipt.receiptDate', 'w-full px-3 py-2 border rounded-lg text-slate-900 text-xs focus:outline-none')}
                       />
                       <span className="text-[10px] text-slate-400 mt-1 block">
                         Date payment was acknowledged
@@ -1789,6 +2169,415 @@ export const QuotationFormView = ({
               </div>
             </div>
           )}
+
+          {/* TAB 5: DISCOM, FEASIBILITY, DCR & NET METER DETAILS */}
+          {activeTab === 'discom' && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-6">
+              <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <Layers size={18} className="text-teal-700" />
+                    <h2 className="text-sm font-bold text-slate-900">
+                      DISCOM Synchronization, Feasibility, DCR &amp; Net-Meter Details
+                    </h2>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Populated directly from Feasibility, DCR Certificates, Inverter Nameplates, Net Meters &amp; Geo-Tagged Photos. Used strictly for DISCOM Annexures — does not alter commercial pricing or system capacity.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleGenerateDocument('discom')}
+                  className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  Preview DISCOM (3P)
+                </button>
+              </div>
+
+              {/* Feasibility & Feeder Particulars */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 border-b border-slate-100 pb-1">
+                  Feasibility &amp; Utility Details
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.regNo"
+                      label="Feasibility / Net Meter Reg. No."
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-regNo"
+                      type="text"
+                      value={formData.discom?.regNo || ''}
+                      onChange={(e) => updateDiscomField('regNo', e.target.value)}
+                      placeholder="e.g. FEAS-2026-0012"
+                      className={toneCls('discom.regNo', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono focus:outline-none')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.regDate"
+                      label="Feasibility Approval / Reg. Date"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-regDate"
+                      type="text"
+                      value={formData.discom?.regDate || ''}
+                      onChange={(e) => updateDiscomField('regDate', e.target.value)}
+                      placeholder="DD-MM-YYYY"
+                      className={toneCls('discom.regDate')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.poleNumber"
+                      label="Feeder / Pole Number"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-poleNumber"
+                      type="text"
+                      value={formData.discom?.poleNumber || ''}
+                      onChange={(e) => updateDiscomField('poleNumber', e.target.value)}
+                      placeholder="e.g. P-104/B"
+                      className={toneCls('discom.poleNumber')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.distributionSection"
+                      label="DISCOM Section / Sub-Division"
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-distributionSection"
+                      type="text"
+                      value={formData.discom?.distributionSection || ''}
+                      onChange={(e) => updateDiscomField('distributionSection', e.target.value)}
+                      placeholder="e.g. Khammam Rural Section"
+                      className={toneCls('discom.distributionSection')}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Existing Meter vs New Net Meter */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 border-b border-slate-100 pb-1">
+                  Existing Meter &amp; Bi-Directional Net Meter
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.oldMeterSerial"
+                      label="Existing Meter Serial No. (Old Meter)"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-oldMeterSerial"
+                      type="text"
+                      value={formData.discom?.oldMeterSerial || ''}
+                      onChange={(e) => updateDiscomField('oldMeterSerial', e.target.value)}
+                      placeholder="From Electricity Bill"
+                      className={toneCls('discom.oldMeterSerial', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono focus:outline-none')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.newMeterSerial"
+                      label="New Net Meter Serial No."
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-newMeterSerial"
+                      type="text"
+                      value={formData.discom?.newMeterSerial || ''}
+                      onChange={(e) => updateDiscomField('newMeterSerial', e.target.value)}
+                      placeholder="From Net Meter photo"
+                      className={toneCls('discom.newMeterSerial', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono focus:outline-none')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.newMeterMake"
+                      label="Net Meter Manufacturer"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-newMeterMake"
+                      type="text"
+                      value={formData.discom?.newMeterMake || ''}
+                      onChange={(e) => updateDiscomField('newMeterMake', e.target.value)}
+                      placeholder="e.g. Secure Meters Ltd"
+                      className={toneCls('discom.newMeterMake')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.newMeterCapacity"
+                      label="Net Meter Rating / Capacity"
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-newMeterCapacity"
+                      type="text"
+                      value={formData.discom?.newMeterCapacity || ''}
+                      onChange={(e) => updateDiscomField('newMeterCapacity', e.target.value)}
+                      placeholder="e.g. 10-60A / 240V"
+                      className={toneCls('discom.newMeterCapacity')}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Inverter & DCR Module Serials */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 border-b border-slate-100 pb-1">
+                  Installed Inverter &amp; DCR Solar Module Serial Numbers
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.inverterMake"
+                      label="Installed Inverter Make &amp; Model (DISCOM)"
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-inverterMake"
+                      type="text"
+                      value={formData.discom?.inverterMake || ''}
+                      onChange={(e) => updateDiscomField('inverterMake', e.target.value)}
+                      placeholder="e.g. Sungrow — SG5KTL-D"
+                      className={toneCls('discom.inverterMake')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.inverterSerial"
+                      label="Inverter Serial Number"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-inverterSerial"
+                      type="text"
+                      value={formData.discom?.inverterSerial || ''}
+                      onChange={(e) => updateDiscomField('inverterSerial', e.target.value)}
+                      placeholder="e.g. SG2026TEST00981"
+                      className={toneCls('discom.inverterSerial', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono focus:outline-none')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.inverterCapacity"
+                      label="Inverter Rated Capacity (DISCOM)"
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-inverterCapacity"
+                      type="text"
+                      value={formData.discom?.inverterCapacity || ''}
+                      onChange={(e) => updateDiscomField('inverterCapacity', e.target.value)}
+                      placeholder="e.g. 5 kW / 550 VDC"
+                      className={toneCls('discom.inverterCapacity')}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <SmartFieldLabel
+                        fieldPath="discom.inverterInputVolt"
+                        label="DC Input Volt"
+                        quotation={formData}
+                        onMarkVerified={handleMarkFieldVerified}
+                      />
+                      <input
+                        id="field-discom-inverterInputVolt"
+                        type="text"
+                        value={formData.discom?.inverterInputVolt || ''}
+                        onChange={(e) => updateDiscomField('inverterInputVolt', e.target.value)}
+                        placeholder="e.g. 600 V"
+                        className={toneCls('discom.inverterInputVolt')}
+                      />
+                    </div>
+                    <div>
+                      <SmartFieldLabel
+                        fieldPath="discom.inverterOutputVolt"
+                        label="AC Output Volt"
+                        quotation={formData}
+                        onMarkVerified={handleMarkFieldVerified}
+                      />
+                      <input
+                        id="field-discom-inverterOutputVolt"
+                        type="text"
+                        value={formData.discom?.inverterOutputVolt || ''}
+                        onChange={(e) => updateDiscomField('inverterOutputVolt', e.target.value)}
+                        placeholder="e.g. 240 V"
+                        className={toneCls('discom.inverterOutputVolt')}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.moduleMake"
+                      label="DCR Module Manufacturer (DISCOM)"
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-moduleMake"
+                      type="text"
+                      value={formData.discom?.moduleMake || ''}
+                      onChange={(e) => updateDiscomField('moduleMake', e.target.value)}
+                      placeholder="e.g. Waaree Energies"
+                      className={toneCls('discom.moduleMake')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.moduleWattage"
+                      label="DCR Module Wattage (DISCOM)"
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-moduleWattage"
+                      type="text"
+                      value={formData.discom?.moduleWattage || ''}
+                      onChange={(e) => updateDiscomField('moduleWattage', e.target.value)}
+                      placeholder="e.g. 600 Wp"
+                      className={toneCls('discom.moduleWattage')}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <SmartFieldLabel
+                      fieldPath="discom.moduleSerials"
+                      label="Individual DCR Panel Serial Numbers (one per line or comma-separated)"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      rightSlot={
+                        <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                          {((Array.isArray(formData.discom?.moduleSerials) ? formData.discom.moduleSerials : []).filter((s) => String(s || '').trim() !== '').length)} / {formData.system?.panelsCount || Math.max(1, Math.round((Number(formData.system?.capacityKw || 3) * 1000) / (Number(formData.system?.panelWattage) || 600)))} Panels
+                        </span>
+                      }
+                    />
+                    <textarea
+                      id="field-discom-moduleSerials"
+                      rows={3}
+                      value={(Array.isArray(formData.discom?.moduleSerials) ? formData.discom.moduleSerials : []).join('\n')}
+                      onChange={(e) =>
+                        updateDiscomField(
+                          'moduleSerials',
+                          e.target.value.split(/[\r\n,]+/).map((s) => s.trim())
+                        )
+                      }
+                      onBlur={(e) =>
+                        updateDiscomField(
+                          'moduleSerials',
+                          e.target.value
+                            .split(/[\r\n,]+/)
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                        )
+                      }
+                      placeholder="Enter or auto-fill module serial numbers..."
+                      className={toneCls('discom.moduleSerials', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono text-xs focus:outline-none')}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Site GPS Coordinates */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 border-b border-slate-100 pb-1">
+                  Geo-Tagged Site Coordinates (Part B)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.latitude"
+                      label="Latitude"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-latitude"
+                      type="text"
+                      value={formData.discom?.latitude || ''}
+                      onChange={(e) => updateDiscomField('latitude', e.target.value)}
+                      placeholder="e.g. 17.247222° N"
+                      className={toneCls('discom.latitude', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono focus:outline-none')}
+                    />
+                  </div>
+
+                  <div>
+                    <SmartFieldLabel
+                      fieldPath="discom.longitude"
+                      label="Longitude"
+                      required
+                      quotation={formData}
+                      onMarkVerified={handleMarkFieldVerified}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                    <input
+                      id="field-discom-longitude"
+                      type="text"
+                      value={formData.discom?.longitude || ''}
+                      onChange={(e) => updateDiscomField('longitude', e.target.value)}
+                      placeholder="e.g. 80.151389° E"
+                      className={toneCls('discom.longitude', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono focus:outline-none')}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Live Proposal Metrics Sidebar (4 Cols) */}
@@ -1893,158 +2682,90 @@ export const QuotationFormView = ({
               </div>
             </div>
 
-            {/* Dual Proposal Document Structure Checklist */}
-            <div className="border-t border-slate-100 pt-4 space-y-3">
+            {/* Independent Document Readiness & Generation Checklist */}
+            <div className="border-t border-slate-100 pt-4 space-y-2.5">
               <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                ⚡ Linked Dual Quotation Outputs:
+                Document Readiness &amp; Output:
               </div>
 
-              {/* Bank Quotation (7 Pages) */}
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-900 mb-1">
-                  <span>🏛️ Bank Quotation</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 font-mono">7 Pages</span>
-                </div>
-                <ul className="text-[10.5px] space-y-1 text-slate-600">
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P1: Cover &amp; Detailed Techno Offer</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P2: On-Grid System Architecture</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P3: 9 Techno-Commercial Benefits</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P4: System Specs &amp; Structure Comparison</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P5: 12-Item BOM Cost Estimations</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P6: GST 70:30, Payback &amp; Bank Terms</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                    <span>P7: Commercial Terms &amp; Conditions</span>
-                  </li>
-                </ul>
-              </div>
+              {[
+                { key: 'bank', title: 'Bank Quotation (7P)', actionLabel: 'Generate' },
+                { key: 'customer', title: 'Customer Quotation (5P)', actionLabel: 'Generate' },
+                { key: 'receipt', title: 'Payment Receipt (1P)', actionLabel: 'Generate' },
+                { key: 'invoice', title: 'GST Invoice (1P)', actionLabel: 'Generate' },
+                { key: 'discom', title: 'DISCOM Report (3P)', actionLabel: 'Generate' },
+                { key: 'excel', title: 'DISCOM Excel Export', actionLabel: 'Export' }
+              ].map((docItem) => {
+                const r = docReadiness[docItem.key];
+                const badgeCls =
+                  r.status === 'ready'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : r.status === 'verify'
+                    ? 'bg-amber-50 text-amber-900 border-amber-300'
+                    : 'bg-orange-50 text-orange-800 border-orange-300';
+                const statusLabel =
+                  r.status === 'ready'
+                    ? 'Ready'
+                    : r.status === 'verify'
+                    ? `${r.verifyFields.length} Verify`
+                    : `${r.missingFields.length} Missing`;
 
-              {/* Customer Quotation (5 Pages) */}
-              <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-950 mb-1">
-                  <span>👤 Customer Quotation</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-200 text-emerald-900 font-mono">5 Pages</span>
-                </div>
-                <ul className="text-[10.5px] space-y-1 text-emerald-900">
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-                    <span>P1: Executive Cover, 30% Spine &amp; ROI</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-                    <span>P2: Itemized Hardware BOM &amp; Simulation</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-                    <span>P3: Commercials &amp; 25-Yr Cashflow Table</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-                    <span>P4: Completed Projects Portfolio Showcase</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-                    <span>P5: Company Profile, Scopes &amp; QR Codes</span>
-                  </li>
-                </ul>
-              </div>
+                return (
+                  <div
+                    key={docItem.key}
+                    className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{docItem.title}</div>
+                      <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${badgeCls}`}>
+                        {r.status === 'ready' ? 'Ready to Generate' : r.status === 'verify' ? `Verification Required (${statusLabel})` : `Missing (${statusLabel})`}
+                      </span>
+                    </div>
 
-              {/* Advance Payment Receipt (1 Page) */}
-              <div 
-                onClick={() => onLivePreview(getSyncedFormData(), 'receipt')}
-                className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/90 cursor-pointer hover:bg-amber-100/70 transition"
-                title="Click to preview 1-Page Advance Payment Receipt"
-              >
-                <div className="flex items-center justify-between text-xs font-bold text-amber-950 mb-1">
-                  <span className="flex items-center gap-1.5">
-                    <Receipt size={13} className="text-amber-700" />
-                    <span>🧾 Official Advance Receipt</span>
-                  </span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-mono font-bold">1 Page</span>
-                </div>
-                <ul className="text-[10.5px] space-y-1 text-amber-950">
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-amber-700 shrink-0" />
-                    <span>Official Round Seal &amp; Company Letterhead</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-amber-700 shrink-0" />
-                    <span>Advance vs Balance, Mode &amp; Words</span>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Official GST Tax Invoice (1 Page) */}
-              <div 
-                onClick={() => onLivePreview(getSyncedFormData(), 'invoice')}
-                className="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/90 cursor-pointer hover:bg-indigo-100/70 transition"
-                title="Click to preview 1-Page Official GST Tax Invoice"
-              >
-                <div className="flex items-center justify-between text-xs font-bold text-indigo-950 mb-1">
-                  <span className="flex items-center gap-1.5">
-                    <FileText size={13} className="text-indigo-700" />
-                    <span>📑 Official GST Tax Invoice</span>
-                  </span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-200 text-indigo-900 font-mono font-bold">1 Page</span>
-                </div>
-                <ul className="text-[10.5px] space-y-1 text-indigo-950">
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-indigo-700 shrink-0" />
-                    <span>Statutory 70:30 HSN 8504 &amp; SAC 9954</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-indigo-700 shrink-0" />
-                    <span>Exact Government Layout, Logo &amp; Seal</span>
-                  </li>
-                </ul>
-              </div>
-
-              {/* DISCOM Synchronization Reports (3 Pages) */}
-              <div 
-                onClick={() => onLivePreview(getSyncedFormData(), 'discom')}
-                className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/90 cursor-pointer hover:bg-teal-100/70 transition"
-                title="Click to preview 3-Page Official DISCOM Synchronization Package"
-              >
-                <div className="flex items-center justify-between text-xs font-bold text-teal-950 mb-1">
-                  <span className="flex items-center gap-1.5">
-                    <Layers size={13} className="text-teal-700" />
-                    <span>⚡ DISCOM Synchronization Report</span>
-                  </span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-teal-200 text-teal-900 font-mono font-bold">3 Pages</span>
-                </div>
-                <ul className="text-[10.5px] space-y-1 text-teal-950">
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-teal-700 shrink-0" />
-                    <span>Annexure-V(b), Part B &amp; Annexure-IV</span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-teal-700 shrink-0" />
-                    <span>TSNPDCL / TSSPDCL Net-Meter Standards</span>
-                  </li>
-                </ul>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateDocument(docItem.key)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer transition ${
+                        r.status === 'ready'
+                          ? 'bg-[#0b132b] hover:bg-slate-800 text-white'
+                          : r.status === 'verify'
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                          : 'bg-orange-100 hover:bg-orange-200 text-orange-950 border border-orange-300'
+                      }`}
+                    >
+                      {docItem.key === 'excel' ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Download size={11} />
+                          <span>Export</span>
+                        </span>
+                      ) : r.status === 'missing' ? (
+                        'Complete'
+                      ) : r.status === 'verify' ? (
+                        'Verify'
+                      ) : (
+                        docItem.actionLabel
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
       </div>
+
+      <SmartAutoFillModal
+        isOpen={isSmartAutoFillOpen}
+        onClose={() => setIsSmartAutoFillOpen(false)}
+        currentQuotation={formData}
+        onUpdateSessionPhotos={(photos) => setSessionInstallPhotos(photos)}
+        onExtractionComplete={({ updatedQuotation, summary }) => {
+          setFormData(updatedQuotation);
+          setExtractionSummary(summary);
+          setDocValidationAlert('');
+          setPendingGenerateConfirm(null);
+        }}
+      />
     </div>
   );
 };

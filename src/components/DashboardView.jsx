@@ -5,6 +5,21 @@ import {
   Building2, UserCheck, Layers, Receipt
 } from 'lucide-react';
 import { formatINR, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
+import { evaluateAllDocumentsReadiness } from '../utils/documentValidation';
+
+const readinessDotClass = (docState) => {
+  if (!docState) return 'bg-slate-400';
+  if (docState.status === 'ready') return 'bg-emerald-400';
+  if (docState.status === 'verify') return 'bg-amber-400';
+  return 'bg-orange-400';
+};
+
+const readinessTooltip = (baseTitle, docState) => {
+  if (!docState) return baseTitle;
+  if (docState.status === 'ready') return `${baseTitle} — Ready to Generate`;
+  if (docState.status === 'verify') return `${baseTitle} — Verify ${docState.verifyFields.length} field(s)`;
+  return `${baseTitle} — Missing: ${docState.missingFields.map((f) => f.label).join(', ')}`;
+};
 
 export const DashboardView = ({
   quotations,
@@ -182,7 +197,9 @@ export const DashboardView = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredQuotations.map((quote, idx) => (
+              {filteredQuotations.map((quote, idx) => {
+                const readiness = evaluateAllDocumentsReadiness(quote);
+                return (
                 <tr key={quote.id} className="hover:bg-slate-50/60 transition-colors">
                   {/* Ref & Date */}
                   <td className="py-4 px-5 align-middle">
@@ -247,56 +264,55 @@ export const DashboardView = ({
 
                   {/* Actions */}
                   <td className="py-4 px-5 align-middle text-center">
-                    <div className="flex items-center justify-center space-x-1.5">
-                      {/* Bank Format Button (7-Page) */}
-                      <button
-                        onClick={() => onPreviewQuotation(quote, 'bank')}
-                        className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-md text-[10px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                        title="View Official 7-Page Bank Proposal"
-                      >
-                        <Building2 size={12} />
-                        <span>Bank (7P)</span>
-                      </button>
-
-                      {/* Customer Format Button (5-Page) */}
-                      <button
-                        onClick={() => onPreviewQuotation(quote, 'customer')}
-                        className="px-2 py-1 bg-emerald-900 hover:bg-emerald-800 text-emerald-200 rounded-md text-[10px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                        title="View Modern 5-Page Customer Proposal"
-                      >
-                        <UserCheck size={12} />
-                        <span>Customer (5P)</span>
-                      </button>
-
-                      {/* Advance Receipt Button (1-Page) */}
-                      <button
-                        onClick={() => onPreviewQuotation(quote, 'receipt')}
-                        className="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-md text-[10px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                        title="View & Print Official 1-Page Advance Payment Receipt"
-                      >
-                        <Receipt size={12} />
-                        <span>Receipt</span>
-                      </button>
-
-                      {/* GST Invoice Button (1-Page) */}
-                      <button
-                        onClick={() => onPreviewQuotation(quote, 'invoice')}
-                        className="px-2 py-1 bg-indigo-700 hover:bg-indigo-800 text-white rounded-md text-[10px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                        title="View & Print Official 1-Page GST Tax Invoice"
-                      >
-                        <FileText size={12} />
-                        <span>GST Invoice</span>
-                      </button>
-
-                      {/* DISCOM Report Button (3-Page) */}
-                      <button
-                        onClick={() => onPreviewQuotation(quote, 'discom')}
-                        className="px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-[10px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                        title="View & Print Official 3-Page DISCOM Synchronization Package (Annexure IV, V(b) & Part B)"
-                      >
-                        <Layers size={12} />
-                        <span>DISCOM</span>
-                      </button>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {[
+                        {
+                          key: 'bank',
+                          label: 'Bank (7P)',
+                          Icon: Building2,
+                          cls: 'bg-slate-900 hover:bg-slate-800 text-amber-400',
+                          baseTitle: 'View Official 7-Page Bank Proposal'
+                        },
+                        {
+                          key: 'customer',
+                          label: 'Customer (5P)',
+                          Icon: UserCheck,
+                          cls: 'bg-emerald-900 hover:bg-emerald-800 text-emerald-200',
+                          baseTitle: 'View Modern 5-Page Customer Proposal'
+                        },
+                        {
+                          key: 'receipt',
+                          label: 'Receipt',
+                          Icon: Receipt,
+                          cls: 'bg-amber-600 hover:bg-amber-700 text-white',
+                          baseTitle: 'View & Print Official 1-Page Advance Payment Receipt'
+                        },
+                        {
+                          key: 'invoice',
+                          label: 'GST Invoice',
+                          Icon: FileText,
+                          cls: 'bg-indigo-700 hover:bg-indigo-800 text-white',
+                          baseTitle: 'View & Print Official 1-Page GST Tax Invoice'
+                        },
+                        {
+                          key: 'discom',
+                          label: 'DISCOM',
+                          Icon: Layers,
+                          cls: 'bg-teal-700 hover:bg-teal-800 text-white',
+                          baseTitle: 'View & Print Official 3-Page DISCOM Synchronization Package (Annexure IV, V(b) & Part B)'
+                        }
+                      ].map(({ key, label, Icon, cls, baseTitle }) => (
+                        <button
+                          key={key}
+                          onClick={() => onPreviewQuotation(quote, key)}
+                          className={`px-2 py-1 ${cls} rounded-md text-[10px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer`}
+                          title={readinessTooltip(baseTitle, readiness[key])}
+                        >
+                          <Icon size={12} />
+                          <span>{label}</span>
+                          <span className={`w-1.5 h-1.5 rounded-full ${readinessDotClass(readiness[key])}`} />
+                        </button>
+                      ))}
 
                       {/* Edit Button */}
                       <button
@@ -327,7 +343,8 @@ export const DashboardView = ({
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
 
