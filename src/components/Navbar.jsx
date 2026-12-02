@@ -1,8 +1,8 @@
 import React from 'react';
-import { LayoutDashboard, PlusCircle, Settings, Cloud, CloudOff, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Settings, Cloud, CloudOff, RefreshCw, LogOut } from 'lucide-react';
 import ASSETS from '../assets/assetsData';
 
-export const Navbar = ({ currentView, onNavigate, onOpenSettings, cloudStatus = 'connected', lastSyncedAt }) => {
+export const Navbar = ({ currentView, onNavigate, onOpenSettings, cloudStatus = 'connected', lastSyncedAt, onLogout, userEmail }) => {
   return (
     <header className="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -97,12 +97,25 @@ export const Navbar = ({ currentView, onNavigate, onOpenSettings, cloudStatus = 
 
           <button
             onClick={onOpenSettings}
-            className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+            className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
             title="Company & Tariff Settings"
           >
             <Settings size={15} />
             <span className="hidden sm:inline">Settings</span>
           </button>
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-lg transition cursor-pointer"
+              title={userEmail ? `Sign Out (${userEmail})` : 'Sign Out'}
+              aria-label="Logout"
+            >
+              <LogOut size={15} />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

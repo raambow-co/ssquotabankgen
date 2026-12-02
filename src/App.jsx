@@ -1,9 +1,11 @@
-import React, { useState, useEffect, Component } from 'react';
+import React, { useState, useEffect, useRef, Component } from 'react';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
 import { QuotationFormView } from './components/QuotationFormView';
 import { ProposalPreviewModal } from './components/ProposalPreviewModal';
 import { SettingsModal } from './components/SettingsModal';
+import { LoginView } from './components/LoginView';
+import ASSETS from './assets/assetsData';
 import { 
   INITIAL_QUOTATION_DATA, 
   INITIAL_SAVED_QUOTATIONS, 
@@ -13,15 +15,20 @@ import {
   DEFAULT_BOM,
   DEFAULT_TERMS
 } from './data/defaultData';
-import { generateRefNo, generateMasterRefNo, formatDateToPDFStyle, calculateSubsidy, calculateEnergyMetrics, calculateArea } from './utils/calculations';
-import { AlertTriangle } from 'lucide-react';
+import { generateRefNo, generateMasterRefNo, formatDateToPDFStyle, calculateSubsidy, calculateEnergyMetrics, calculateArea, calculatePayback } from './utils/calculations';
+import { syncMasterCustomerToSubDocuments } from './utils/customerSync';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { 
   saveQuotationToCloud, 
   deleteQuotationFromCloud, 
   subscribeQuotations, 
   saveSettingsToCloud, 
   subscribeSettings, 
-  seedInitialQuotationsIfEmpty 
+  seedInitialQuotationsIfEmpty,
+  subscribeAuthState,
+  logoutUser,
+  isAuthorizedUser,
+  mergeQuotationsPreferNewer
 } from './services/firebase';
 
 class ErrorBoundary extends Component {
@@ -63,7 +70,7 @@ class ErrorBoundary extends Component {
   }
 }
 
-export function AppContent() {
+export function AppContent({ user, onLogout }) {
   // Navigation view: 'dashboard' | 'form' | 'preview'
   const [currentView, setCurrentView] = useState('dashboard');
   const [previewFormat, setPreviewFormat] = useState('bank'); // 'bank' | 'customer'
@@ -143,24 +150,58 @@ export function AppContent() {
     }
   }, [quotations]);
 
-  // Subscribe to real-time Cloud Firestore updates
+  // Keep ref to latest local quotations for safe merge when Firestore updates arrive
+  const quotationsRef = useRef(quotations);
   useEffect(() => {
+    quotationsRef.current = quotations;
+  }, [quotations]);
+
+  // Subscribe to real-time Cloud Firestore updates ONLY for authorized UID
+  useEffect(() => {
+    if (!isAuthorizedUser(user)) {
+      setCloudStatus('offline');
+      return undefined;
+    }
+
     let isInitial = true;
+    let hadSubscriptionError = false;
+
     const unsubscribeQuotes = subscribeQuotations(
-      (cloudQuotes) => {
+      (cloudQuotes, meta = {}) => {
+        if (hadSubscriptionError) return;
         if (cloudQuotes && cloudQuotes.length > 0) {
-          setQuotations(cloudQuotes);
+          const { merged, pendingToPush } = mergeQuotationsPreferNewer(quotationsRef.current, cloudQuotes);
+          setQuotations(merged);
           setCloudStatus('connected');
           setLastSyncedAt(new Date());
-        } else if (isInitial) {
-          seedInitialQuotationsIfEmpty(quotations);
-          setCloudStatus('connected');
-          setLastSyncedAt(new Date());
+          // Best-effort sync of any newer offline-pending records back to cloud
+          pendingToPush.forEach((pq) => {
+            saveQuotationToCloud(pq).then((res) => {
+              if (res?.success) {
+                setQuotations((prev) =>
+                  prev.map((q) => (q.id === pq.id ? { ...q, _pendingCloudSync: false } : q))
+                );
+              }
+            }).catch(() => {});
+          });
+        } else if (isInitial && !meta.fromCache) {
+          seedInitialQuotationsIfEmpty(quotationsRef.current, meta).then((res) => {
+            if (res?.success) {
+              setCloudStatus('connected');
+              setLastSyncedAt(new Date());
+            } else if (res?.error) {
+              setCloudStatus('offline');
+            }
+          });
+        } else {
+          setCloudStatus(meta.fromCache ? 'offline' : 'connected');
+          if (!meta.fromCache) setLastSyncedAt(new Date());
         }
         isInitial = false;
       },
       (err) => {
-        console.warn('Firestore offline or unreachable, using local storage cache:', err);
+        hadSubscriptionError = true;
+        console.warn('Firestore offline or permission error, using local cache:', err?.code || err?.message);
         setCloudStatus('offline');
       }
     );
@@ -168,15 +209,27 @@ export function AppContent() {
     const unsubscribeSettings = subscribeSettings(
       (cloudSettings) => {
         if (cloudSettings) {
-          if (cloudSettings.company) setCompanySettings(cloudSettings.company);
-          if (cloudSettings.bank) setBankSettings(cloudSettings.bank);
-          if (cloudSettings.bank2) setBank2Settings(cloudSettings.bank2);
+          if (cloudSettings.company) {
+            setCompanySettings(cloudSettings.company);
+            try { localStorage.setItem('srimaan_company_settings', JSON.stringify(cloudSettings.company)); } catch {}
+          }
+          if (cloudSettings.bank) {
+            setBankSettings(cloudSettings.bank);
+            try { localStorage.setItem('srimaan_bank_settings', JSON.stringify(cloudSettings.bank)); } catch {}
+          }
+          if (cloudSettings.bank2) {
+            setBank2Settings(cloudSettings.bank2);
+            try { localStorage.setItem('srimaan_bank2_settings', JSON.stringify(cloudSettings.bank2)); } catch {}
+          }
+          if (cloudSettings.masterSettings) {
+            try { localStorage.setItem('srimaan_master_settings', JSON.stringify(cloudSettings.masterSettings)); } catch {}
+          }
           setCloudStatus('connected');
           setLastSyncedAt(new Date());
         }
       },
       (err) => {
-        console.warn('Firestore settings listener error:', err);
+        console.warn('Firestore settings listener error:', err?.code || err?.message);
       }
     );
 
@@ -184,7 +237,7 @@ export function AppContent() {
       unsubscribeQuotes();
       unsubscribeSettings();
     };
-  }, []);
+  }, [user?.uid]);
 
   // Handler: Start New Quotation
   const handleStartNewQuotation = () => {
@@ -295,17 +348,30 @@ export function AppContent() {
   // Handler: Save Quotation
   const handleSaveQuotation = (savedQuote) => {
     const existingIndex = quotations.findIndex(q => q.id === savedQuote.id);
+    const prevQuote = existingIndex >= 0 ? quotations[existingIndex] : null;
+    const syncedQuote = syncMasterCustomerToSubDocuments(prevQuote, savedQuote);
+    const stampedQuote = {
+      ...syncedQuote,
+      updatedAt: new Date().toISOString(),
+      _pendingCloudSync: true
+    };
     let updated;
     if (existingIndex >= 0) {
       updated = [...quotations];
-      updated[existingIndex] = savedQuote;
+      updated[existingIndex] = stampedQuote;
     } else {
-      updated = [savedQuote, ...quotations];
+      updated = [stampedQuote, ...quotations];
     }
     setQuotations(updated);
-    setActiveQuotation(savedQuote);
+    setActiveQuotation(stampedQuote);
     // Real-time Cloud Firestore save
-    saveQuotationToCloud(savedQuote).catch(err => console.warn('Cloud save error:', err));
+    saveQuotationToCloud(stampedQuote)
+      .then((res) => {
+        if (res?.success) {
+          setQuotations((prev) => prev.map((q) => (q.id === stampedQuote.id ? { ...q, _pendingCloudSync: false } : q)));
+        }
+      })
+      .catch(err => console.warn('Cloud save error:', err));
   };
 
   // Handler: Duplicate Quotation
@@ -314,13 +380,15 @@ export function AppContent() {
     const masterRef = generateMasterRefNo(nextSeq);
     const randomSeq = Math.floor(Math.random() * 8999999) + 1000000;
     const newConsumerNo = `TSNPDCL-${randomSeq}`;
-    const duplicated = {
+    const rawDuplicated = {
       ...JSON.parse(JSON.stringify(quote)),
       id: `quote-${Date.now()}`,
       sequenceNumber: nextSeq,
       masterRefNo: masterRef,
       refNo: newConsumerNo,
       date: formatDateToPDFStyle(new Date()),
+      updatedAt: new Date().toISOString(),
+      _pendingCloudSync: true,
       status: "Draft",
       customer: {
         ...quote.customer,
@@ -338,9 +406,16 @@ export function AppContent() {
         invoiceDate: formatDateToPDFStyle(new Date())
       }
     };
+    const duplicated = syncMasterCustomerToSubDocuments(quote, rawDuplicated);
     setQuotations([duplicated, ...quotations]);
     // Real-time Cloud Firestore save
-    saveQuotationToCloud(duplicated).catch(err => console.warn('Cloud duplicate error:', err));
+    saveQuotationToCloud(duplicated)
+      .then((res) => {
+        if (res?.success) {
+          setQuotations((prev) => prev.map((q) => (q.id === duplicated.id ? { ...q, _pendingCloudSync: false } : q)));
+        }
+      })
+      .catch(err => console.warn('Cloud duplicate error:', err));
   };
 
   // Handler: Delete Quotation
@@ -380,8 +455,14 @@ export function AppContent() {
   const handleManualSyncAllToCloud = async () => {
     setIsCloudSyncing(true);
     try {
+      let syncedAll = true;
       for (const q of quotations) {
-        await saveQuotationToCloud(q);
+        const res = await saveQuotationToCloud(q);
+        if (res?.success) {
+          setQuotations((prev) => prev.map((item) => (item.id === q.id ? { ...item, _pendingCloudSync: false } : item)));
+        } else {
+          syncedAll = false;
+        }
       }
       let master = {};
       try {
@@ -390,12 +471,15 @@ export function AppContent() {
       } catch (e) {
         // ignore
       }
-      await saveSettingsToCloud({
+      const settingsRes = await saveSettingsToCloud({
         company: companySettings,
         bank: bankSettings,
         bank2: bank2Settings,
         masterSettings: master
       });
+      if (!syncedAll || settingsRes?.success === false) {
+        return { success: false, error: settingsRes?.error || 'One or more quotations failed to sync' };
+      }
       setCloudStatus('connected');
       setLastSyncedAt(new Date());
       return { success: true };
@@ -409,19 +493,30 @@ export function AppContent() {
 
   // Handler: Update active quotation and sync immediately to Cloud Firestore
   const handleUpdateActiveQuotation = (updated) => {
-    setActiveQuotation(updated);
+    const stamped = {
+      ...updated,
+      updatedAt: new Date().toISOString(),
+      _pendingCloudSync: true
+    };
+    setActiveQuotation(stamped);
     setQuotations(prevQuotes => {
-      const existingIndex = prevQuotes.findIndex(q => q.id === updated.id);
+      const existingIndex = prevQuotes.findIndex(q => q.id === stamped.id);
       let updatedList;
       if (existingIndex >= 0) {
         updatedList = [...prevQuotes];
-        updatedList[existingIndex] = updated;
+        updatedList[existingIndex] = stamped;
       } else {
-        updatedList = [updated, ...prevQuotes];
+        updatedList = [stamped, ...prevQuotes];
       }
       return updatedList;
     });
-    saveQuotationToCloud(updated).catch(err => console.warn('Cloud update error:', err));
+    saveQuotationToCloud(stamped)
+      .then((res) => {
+        if (res?.success) {
+          setQuotations((prev) => prev.map((q) => (q.id === stamped.id ? { ...q, _pendingCloudSync: false } : q)));
+        }
+      })
+      .catch(err => console.warn('Cloud update error:', err));
   };
 
   return (
@@ -440,6 +535,8 @@ export function AppContent() {
           onOpenSettings={() => setIsSettingsOpen(true)}
           cloudStatus={cloudStatus}
           lastSyncedAt={lastSyncedAt}
+          onLogout={onLogout}
+          userEmail={user?.email}
         />
       )}
 
@@ -499,9 +596,71 @@ export function AppContent() {
 }
 
 export function App() {
+  const [authStatus, setAuthStatus] = useState('initializing'); // 'initializing' | 'unauthenticated' | 'authorized' | 'unauthorized'
+  const [authUser, setAuthUser] = useState(null);
+  const [authError, setAuthError] = useState('');
+  const unauthorizedFlagRef = useRef(false);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAuthState({
+      onAuthorized: (user) => {
+        unauthorizedFlagRef.current = false;
+        setAuthUser(user);
+        setAuthError('');
+        setAuthStatus('authorized');
+      },
+      onUnauthenticated: () => {
+        setAuthUser(null);
+        if (unauthorizedFlagRef.current) {
+          unauthorizedFlagRef.current = false;
+          setAuthStatus('unauthorized');
+        } else {
+          setAuthStatus('unauthenticated');
+        }
+      },
+      onUnauthorized: (message) => {
+        unauthorizedFlagRef.current = true;
+        setAuthUser(null);
+        setAuthError(message);
+        setAuthStatus('unauthorized');
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const handleLogout = async () => {
+    unauthorizedFlagRef.current = false;
+    setAuthError('');
+    await logoutUser();
+    setAuthUser(null);
+    setAuthStatus('unauthenticated');
+  };
+
   return (
     <ErrorBoundary>
-      <AppContent />
+      {authStatus === 'initializing' ? (
+        <div className="min-h-screen bg-[#0b132b] flex flex-col items-center justify-center p-6 text-center text-white antialiased">
+          <div className="h-16 w-36 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-lg mb-5">
+            <img
+              src={ASSETS.srimaan_logo}
+              alt="Srimaan Solar Solutions"
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-200">
+            <Loader2 size={18} className="animate-spin text-amber-400" />
+            <span>Verifying session...</span>
+          </div>
+        </div>
+      ) : authStatus === 'authorized' && isAuthorizedUser(authUser) ? (
+        <AppContent user={authUser} onLogout={handleLogout} />
+      ) : (
+        <LoginView
+          externalError={authError}
+          onClearExternalError={() => setAuthError('')}
+        />
+      )}
     </ErrorBoundary>
   );
 }

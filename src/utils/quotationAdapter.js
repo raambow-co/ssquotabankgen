@@ -116,47 +116,117 @@ export const srimaanCustomerSettings = {
   }
 };
 
+const pickString = (...values) => {
+  for (const val of values) {
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      return String(val).trim();
+    }
+  }
+  return '';
+};
+
+const pickNumber = (fallback, ...values) => {
+  for (const val of values) {
+    if (val !== undefined && val !== null && val !== '') {
+      const parsed = Number(val);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return fallback;
+};
+
 /**
  * Converts unified proposal state (Bank Quotation structure) to Customer Quotation structure ({ quotation, settings })
  */
 export function convertToCustomerFormat(data) {
   if (!data) return { quotation: null, settings: srimaanCustomerSettings };
 
-  const dcKw = parseFloat(data.system?.capacityKw) || 3.0;
-  const panelWattage = parseFloat(data.system?.panelWattage) || 600;
-  const panelCount = parseInt(data.system?.panelsCount) || Math.ceil((dcKw * 1000) / panelWattage);
+  const dcKw = pickNumber(3.0, data.system?.capacityKw, data.system?.capacity);
+  const panelWattage = pickNumber(600, data.system?.panelWattage);
+  const panelCount = pickNumber(
+    dcKw > 0 && panelWattage > 0 ? Math.ceil((dcKw * 1000) / panelWattage) : 5,
+    data.system?.panelsCount
+  );
 
-  // Compute energy generation
+  // Compute energy generation (preserving valid 0 values)
   const energyMetrics = calculateEnergyMetrics(dcKw);
-  const dailyUnits = parseFloat(data.system?.dailyGenUnits) || parseFloat(energyMetrics.energyPerDay) || (dcKw * 4.0);
-  const annualUnits = parseFloat(data.system?.annualGenUnits) || parseFloat(energyMetrics.energyPerYear) || Math.round(dailyUnits * 365);
-  const monthlyUnits = parseFloat(data.system?.monthlyGenUnits) || parseFloat(energyMetrics.energyPerMonth) || Math.round(annualUnits / 12);
+  const dailyUnits = pickNumber(
+    pickNumber(dcKw * 4.0, energyMetrics.energyPerDay),
+    data.system?.energyPerDay,
+    data.system?.dailyGenUnits
+  );
+  const annualUnits = pickNumber(
+    pickNumber(Math.round(dailyUnits * 365), energyMetrics.energyPerYear),
+    data.system?.energyPerYear,
+    data.system?.annualGenUnits
+  );
+  const monthlyUnits = pickNumber(
+    pickNumber(Math.round(annualUnits / 12), energyMetrics.energyPerMonth),
+    data.system?.energyPerMonth,
+    data.system?.monthlyGenUnits
+  );
 
-  const tariff = parseFloat(data.pricing?.tariffPerUnit) || 8.0;
-  // Dual Pricing: Customer quotation uses customerCost, Bank quotation uses bankCost
-  const customerCost = parseFloat(data.pricing?.customerCost !== undefined ? data.pricing.customerCost : (data.pricing?.totalCost || 0));
-  const bankCost = parseFloat(data.pricing?.bankCost !== undefined ? data.pricing.bankCost : (data.pricing?.totalCost || customerCost));
+  // Canonical field: pricing.electricityTariff (fallback to legacy tariffPerUnit)
+  const tariff = pickNumber(8.0, data.pricing?.electricityTariff, data.pricing?.tariffPerUnit);
+
+  // Dual Pricing: Customer quotation uses customerCost, Bank quotation uses bankCost (preserving valid 0)
+  const customerCost = pickNumber(0, data.pricing?.customerCost, data.pricing?.totalCost);
+  const bankCost = pickNumber(customerCost, data.pricing?.bankCost, data.pricing?.totalCost);
   const totalCost = customerCost;
-  const category = data.customer?.category || 'Domestic Category';
+  const category = pickString(data.customer?.category) || 'Domestic Category';
   const isDomestic = isDomesticCategory(category);
-  const subsidy = data.pricing?.subsidyAmount !== undefined 
-    ? parseFloat(data.pricing.subsidyAmount) 
-    : (isDomestic ? calculateSubsidy(dcKw, category) : 0);
-  const netPayable = data.pricing?.afterSubsidyCost !== undefined ? parseFloat(data.pricing.afterSubsidyCost) : Math.max(0, totalCost - subsidy);
+  const subsidy = isDomestic
+    ? pickNumber(calculateSubsidy(dcKw, category), data.pricing?.subsidyAmount)
+    : 0;
+  const netPayable = pickNumber(Math.max(0, totalCost - subsidy), data.pricing?.afterSubsidyCost);
 
-  // Calculate Payback
+  // Calculate Payback (preserving 0 when zero tariff/savings)
   const paybackCalc = calculatePayback(netPayable, annualUnits, tariff);
-  const annualSavings = Math.round(data.pricing?.annualSavings || paybackCalc.annualSavings || (annualUnits * tariff));
-  const paybackYears = data.pricing?.paybackYears || paybackCalc.paybackYears || (annualSavings > 0 ? (netPayable / annualSavings).toFixed(1) : '3.3');
+  const annualSavings = Math.round(pickNumber(paybackCalc.annualSavings, data.pricing?.annualSavings));
+  const paybackYears = pickString(
+    data.pricing?.paybackYears,
+    paybackCalc.paybackYears,
+    annualSavings > 0 ? (netPayable / annualSavings).toFixed(1) : '0'
+  );
 
-  // Customer Location Formatting
+  // Canonical + legacy customer fields (addressLine1 vs address, pinCode vs pincode, phone vs mobile, rooftopType vs roofType)
+  const addressLine1 = pickString(data.customer?.addressLine1, data.customer?.address);
+  const addressLine2 = pickString(data.customer?.addressLine2);
+  const rawAddress = [addressLine1, addressLine2].filter(Boolean).join(', ');
+  const district = pickString(data.customer?.district);
+  const state = pickString(data.customer?.state);
+  const pinCode = pickString(data.customer?.pinCode, data.customer?.pincode);
+  const phone = pickString(data.customer?.phone, data.customer?.mobile);
+  const email = pickString(data.customer?.email);
+  const salutation = pickString(data.customer?.salutation);
+  const rooftopType = pickString(
+    data.customer?.rooftopType,
+    data.customer?.roofType,
+    data.system?.rooftopType
+  ) || 'RCC Flat Concrete Terrace';
+  const phase = pickString(data.customer?.phase, data.system?.phase)
+    || (dcKw > 5 ? '3-Phase (415V)' : '1-Phase (230V)');
+
+  // Sanctioned Connected Load (independent from Proposed Solar DC capacityKw)
+  const rawConnectedLoad = pickString(
+    data.customer?.connectedLoad,
+    data.customer?.sanctionedLoadKw,
+    data.customer?.sanctionedLoad
+  );
+  const sanctionedLoadDisplay = rawConnectedLoad !== ''
+    ? (/\bkw\b/i.test(rawConnectedLoad) ? rawConnectedLoad : `${rawConnectedLoad} kW`)
+    : `${dcKw} kW`;
+
+  // Customer Location Formatting (avoid duplicate district/state/pin if already included, or join cleanly)
   const locParts = [
-    data.customer?.address,
-    data.customer?.district,
-    data.customer?.state,
-    data.customer?.pincode ? `- ${data.customer.pincode}` : ''
+    rawAddress,
+    district,
+    state,
+    pinCode ? `- ${pinCode}` : ''
   ].filter(Boolean);
-  const location = locParts.length > 0 ? locParts.join(', ') : 'Plot #112, Khammam, Telangana - 507001';
+  const location = locParts.length > 0 ? locParts.join(', ') : '';
 
   // Extract clean Brand Names for Tier-1 Hardware rendering
   let panelBrand = data.system?.moduleBrand || "Adani Solar (Mundra)";
@@ -196,17 +266,32 @@ export function convertToCustomerFormat(data) {
     validityDays: data.validityDays || 30,
     status: data.status || "Approved",
     customer: {
-      name: data.customer?.name || "Respected Client",
-      companyName: data.customer?.fatherName ? `S/o ${data.customer.fatherName}` : "Residential / Commercial Rooftop",
-      phone: data.customer?.mobile || data.customer?.phone || "+91 94948 22356",
-      email: data.customer?.email || "customer@example.com",
+      salutation: salutation,
+      name: pickString(data.customer?.name) || "Respected Client",
+      company: pickString(data.customer?.company),
+      companyName: pickString(data.customer?.company) || (data.customer?.fatherName ? `S/o ${data.customer.fatherName}` : "Residential / Commercial Rooftop"),
+      facilityName: pickString(data.customer?.company, [district, state].filter(Boolean).join(', ')),
+      phone: phone,
+      mobile: phone,
+      email: email,
+      address: location || rawAddress,
+      addressLine1: addressLine1,
       location: location,
+      district: district,
+      state: state,
+      pinCode: pinCode,
+      pincode: pinCode,
+      category: category,
       consumerNo: consumerNo,
       consumerNumber: consumerNo,
       consumerServiceNumber: consumerNo,
-      sanctionedLoad: `${dcKw} kW`,
-      gridPhase: data.system?.phase || (dcKw > 5 ? "3-Phase (415V)" : "1-Phase (230V)"),
-      roofType: data.customer?.roofType || "RCC Flat Concrete Terrace",
+      connectedLoad: rawConnectedLoad,
+      sanctionedLoad: sanctionedLoadDisplay,
+      sanctionedLoadKw: sanctionedLoadDisplay,
+      phase: phase,
+      gridPhase: phase,
+      rooftopType: rooftopType,
+      roofType: rooftopType,
       roofAreaAvailable: `${data.system?.shadowFreeAreaSqFt || (dcKw * 90)} Sq.Ft (Verified Shadow-Free)`,
       structuralSuitability: "Load-bearing tested suitable for < 18 kg/m² solar dead load"
     },

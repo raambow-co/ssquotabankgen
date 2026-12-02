@@ -182,7 +182,8 @@ export const calculateArea = (capacityKw) => {
 export const calculatePayback = (costAfterSubsidy, annualUnits, tariff = 8) => {
   const netCost = Number(costAfterSubsidy) || 0;
   const units = Number(annualUnits) || 0;
-  const rate = Number(tariff) || 8;
+  const parsedTariff = Number(tariff);
+  const rate = (tariff === undefined || tariff === null || tariff === '' || Number.isNaN(parsedTariff)) ? 8 : parsedTariff;
   const annualSavings = units * rate;
   let paybackYears = "0";
   if (annualSavings > 0) {

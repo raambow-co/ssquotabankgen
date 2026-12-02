@@ -41,10 +41,14 @@ export default function CustomerPage3Financials({ quotation, settings }) {
     : 0;
   const netPayable = Math.max(0, totalGrossCost - subsidy);
 
-  // Generation & Electricity Savings
-  const tariffRate = technical?.tariff || 8.5;
-  const annualUnits = technical?.estimatedAnnualUnits || Math.round(dcKw * 4.25 * 365) || 8541;
-  const annualSavings = commercials?.estimatedAnnualSavings || Math.round(annualUnits * tariffRate) || 72599;
+  // Generation & Electricity Savings (preserve 0 values cleanly)
+  const tariffRate = (technical?.tariff !== undefined && technical?.tariff !== null && technical?.tariff !== '') ? Number(technical.tariff) : 8.0;
+  const annualUnits = (technical?.estimatedAnnualUnits !== undefined && technical?.estimatedAnnualUnits !== null && technical?.estimatedAnnualUnits !== '')
+    ? Number(technical.estimatedAnnualUnits)
+    : Math.round(dcKw * 1200);
+  const annualSavings = (commercials?.estimatedAnnualSavings !== undefined && commercials?.estimatedAnnualSavings !== null && commercials?.estimatedAnnualSavings !== '')
+    ? Number(commercials.estimatedAnnualSavings)
+    : Math.round(annualUnits * tariffRate);
   
   // Payback & 25-Year Financial Progression
   const paybackYears = annualSavings > 0 ? Number((netPayable / annualSavings).toFixed(1)) : 3.3;

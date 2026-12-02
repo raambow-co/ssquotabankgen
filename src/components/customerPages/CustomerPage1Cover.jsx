@@ -227,7 +227,7 @@ export default function CustomerPage1Cover({ quotation, settings }) {
                     Contact Mobile
                   </span>
                   <strong className="text-[9px] font-black text-slate-900 font-mono block mt-0.5">
-                    +91 {customer?.phone || '9347416140'}
+                    {customer?.phone ? (String(customer.phone).trim().startsWith('+') ? customer.phone : `+91 ${customer.phone}`) : '+91 9347416140'}
                   </strong>
                 </div>
                 <div>

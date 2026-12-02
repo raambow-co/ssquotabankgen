@@ -11,6 +11,7 @@ import {
   formatINR, formatINRDecimal, calculateSubsidy, isDomesticCategory, calculateEnergyMetrics, 
   calculateArea, calculatePayback, calculateGSTBreakdown, generateRefNo, formatDateToPDFStyle 
 } from '../utils/calculations';
+import { syncMasterCustomerToSubDocuments } from '../utils/customerSync';
 
 export const QuotationFormView = ({ 
   quotation, 
@@ -426,13 +427,18 @@ export const QuotationFormView = ({
     }));
   };
 
+  // Sync inherited customer fields safely before preview or save without resetting overrides
+  const getSyncedFormData = () => syncMasterCustomerToSubDocuments(quotation, formData);
+
   // Save handler
   const handleSaveAndGenerate = () => {
-    onSave(formData);
+    const synced = getSyncedFormData();
+    setFormData(synced);
+    onSave(synced);
     setSavedSuccessMsg(true);
     setTimeout(() => {
       setSavedSuccessMsg(false);
-      onLivePreview(formData);
+      onLivePreview(synced);
     }, 400);
   };
 
@@ -478,7 +484,7 @@ export const QuotationFormView = ({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => onLivePreview(formData, 'bank')}
+            onClick={() => onLivePreview(getSyncedFormData(), 'bank')}
             className="flex items-center space-x-1.5 px-3 py-2 border border-slate-800 bg-[#0b132b] text-amber-400 font-bold text-xs rounded-lg shadow-xs hover:bg-slate-800 transition cursor-pointer"
             title="Preview 7-Page Techno-Commercial Bank Proposal"
           >
@@ -488,7 +494,7 @@ export const QuotationFormView = ({
 
           <button
             type="button"
-            onClick={() => onLivePreview(formData, 'customer')}
+            onClick={() => onLivePreview(getSyncedFormData(), 'customer')}
             className="flex items-center space-x-1.5 px-3 py-2 border border-emerald-800 bg-[#064e3b] text-emerald-300 font-bold text-xs rounded-lg shadow-xs hover:bg-[#047857] transition cursor-pointer"
             title="Preview 5-Page Visual Customer Proposal"
           >
@@ -498,7 +504,7 @@ export const QuotationFormView = ({
 
           <button
             type="button"
-            onClick={() => onLivePreview(formData, 'receipt')}
+            onClick={() => onLivePreview(getSyncedFormData(), 'receipt')}
             className="flex items-center space-x-1.5 px-3 py-2 border border-amber-600 bg-amber-600 text-white font-bold text-xs rounded-lg shadow-xs hover:bg-amber-700 transition cursor-pointer"
             title="Preview Official 1-Page Advance Payment Receipt"
           >
@@ -508,7 +514,7 @@ export const QuotationFormView = ({
 
           <button
             type="button"
-            onClick={() => onLivePreview(formData, 'invoice')}
+            onClick={() => onLivePreview(getSyncedFormData(), 'invoice')}
             className="flex items-center space-x-1.5 px-3 py-2 border border-indigo-700 bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-xs hover:bg-indigo-800 transition cursor-pointer"
             title="Preview Official 1-Page GST Tax Invoice"
           >
@@ -518,7 +524,7 @@ export const QuotationFormView = ({
 
           <button
             type="button"
-            onClick={() => onLivePreview(formData, 'discom')}
+            onClick={() => onLivePreview(getSyncedFormData(), 'discom')}
             className="flex items-center space-x-1.5 px-3 py-2 border border-teal-700 bg-teal-700 text-white font-bold text-xs rounded-lg shadow-xs hover:bg-teal-800 transition cursor-pointer"
             title="Preview Official 3-Page DISCOM Synchronization Package (Annexure IV, V(b) & Part B)"
           >
@@ -1963,7 +1969,7 @@ export const QuotationFormView = ({
 
               {/* Advance Payment Receipt (1 Page) */}
               <div 
-                onClick={() => onLivePreview(formData, 'receipt')}
+                onClick={() => onLivePreview(getSyncedFormData(), 'receipt')}
                 className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/90 cursor-pointer hover:bg-amber-100/70 transition"
                 title="Click to preview 1-Page Advance Payment Receipt"
               >
@@ -1988,7 +1994,7 @@ export const QuotationFormView = ({
 
               {/* Official GST Tax Invoice (1 Page) */}
               <div 
-                onClick={() => onLivePreview(formData, 'invoice')}
+                onClick={() => onLivePreview(getSyncedFormData(), 'invoice')}
                 className="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/90 cursor-pointer hover:bg-indigo-100/70 transition"
                 title="Click to preview 1-Page Official GST Tax Invoice"
               >
@@ -2013,7 +2019,7 @@ export const QuotationFormView = ({
 
               {/* DISCOM Synchronization Reports (3 Pages) */}
               <div 
-                onClick={() => onLivePreview(formData, 'discom')}
+                onClick={() => onLivePreview(getSyncedFormData(), 'discom')}
                 className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/90 cursor-pointer hover:bg-teal-100/70 transition"
                 title="Click to preview 3-Page Official DISCOM Synchronization Package"
               >

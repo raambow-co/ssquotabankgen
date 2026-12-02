@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { formatINR, numberToWordsINR, isDomesticCategory, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
+import { RECEIPT_CUSTOMER_FIELD_MAP, resolveSyncedCustomerField } from '../utils/customerSync';
 import { 
   Edit3, 
   Check, 
@@ -57,14 +58,14 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
     return {
       receiptNo: effectiveReceiptNo,
       receiptDate: initialReceipt.receiptDate || quotation?.date || '',
-      customerName: initialReceipt.customerName !== undefined ? initialReceipt.customerName : (customer.name || ''),
-      addressLine1: initialReceipt.addressLine1 !== undefined ? initialReceipt.addressLine1 : (customer.addressLine1 || customer.address || ''),
-      district: initialReceipt.district !== undefined ? initialReceipt.district : (customer.district || ''),
-      state: initialReceipt.state || customer.state || 'TELANGANA',
-      pinCode: initialReceipt.pinCode !== undefined ? initialReceipt.pinCode : (customer.pinCode || customer.pincode || ''),
-      mobile: initialReceipt.mobile !== undefined ? initialReceipt.mobile : (customer.phone || customer.mobile || ''),
-      email: initialReceipt.email !== undefined ? initialReceipt.email : (customer.email || ''),
-      consumerNo: initialReceipt.consumerNo !== undefined ? initialReceipt.consumerNo : (customer.consumerNo || ''),
+      customerName: resolveSyncedCustomerField(initialReceipt, 'customerName', customer.name || '', ''),
+      addressLine1: resolveSyncedCustomerField(initialReceipt, 'addressLine1', customer.addressLine1 || customer.address || '', ''),
+      district: resolveSyncedCustomerField(initialReceipt, 'district', customer.district || '', ''),
+      state: resolveSyncedCustomerField(initialReceipt, 'state', customer.state || 'TELANGANA', 'TELANGANA'),
+      pinCode: resolveSyncedCustomerField(initialReceipt, 'pinCode', customer.pinCode || customer.pincode || '', ''),
+      mobile: resolveSyncedCustomerField(initialReceipt, 'mobile', customer.phone || customer.mobile || '', ''),
+      email: resolveSyncedCustomerField(initialReceipt, 'email', customer.email || '', ''),
+      consumerNo: resolveSyncedCustomerField(initialReceipt, 'consumerNo', customer.consumerNo || '', ''),
       capacityKw: initialReceipt.capacityKw || system.capacityKw || system.capacity || 3,
       projectCost: cost,
       advanceAmount: adv,
@@ -75,7 +76,8 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
       reasonForPayment: initialReceipt.reasonForPayment || 'Start the work of Enhancement of contract load and Feasibility permission.',
       receiverName: initialReceipt.receiverName || 'T.RAVINDRA CHARY',
       receiverPhone: initialReceipt.receiverPhone || '9347416140',
-      receivedOnBehalfOf: initialReceipt.receivedOnBehalfOf || 'Srimaan Solar Solutions'
+      receivedOnBehalfOf: initialReceipt.receivedOnBehalfOf || 'Srimaan Solar Solutions',
+      ...(initialReceipt._manualOverrides ? { _manualOverrides: { ...initialReceipt._manualOverrides } } : {})
     };
   };
 
@@ -83,15 +85,36 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
   const [isEditingModalOpen, setIsEditingModalOpen] = useState(false);
   const [isInlineEditing, setIsInlineEditing] = useState(false);
 
-  // Sync state if quotation prop changes
+  // Sync state if quotation prop or master customer fields change
   useEffect(() => {
     setReceiptData(getInitialState());
-  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost, quotation?.masterRefNo]);
+  }, [
+    quotation?.id,
+    quotation?.date,
+    quotation?.masterRefNo,
+    quotation?.refNo,
+    pricing.bankCost,
+    pricing.totalCost,
+    customer.name,
+    customer.addressLine1,
+    customer.district,
+    customer.state,
+    customer.pinCode,
+    customer.phone,
+    customer.email,
+    customer.consumerNo
+  ]);
 
   // Handle generic field change
   const handleChange = (field, value) => {
     setReceiptData(prev => {
       const updated = { ...prev, [field]: value };
+      if (field in RECEIPT_CUSTOMER_FIELD_MAP) {
+        updated._manualOverrides = {
+          ...(prev._manualOverrides || {}),
+          [field]: true
+        };
+      }
 
       // Auto recalculate balance and words when financial amounts change
       if (field === 'projectCost' || field === 'advanceAmount') {
@@ -113,6 +136,7 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
     const defaultMasterPoNo = quotation?.masterRefNo || generateMasterRefNo(extractSequenceNumber(quotation));
     const defaultState = {
       receiptNo: defaultMasterPoNo,
+      _manualOverrides: {},
       receiptDate: quotation?.date || '',
       customerName: customer.name || '',
       addressLine1: customer.addressLine1 || customer.address || '',

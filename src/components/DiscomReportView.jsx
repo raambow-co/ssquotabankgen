@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { formatINR, formatDateToPDFStyle, isDomesticCategory, getExportFileName } from '../utils/calculations';
+import { DISCOM_CUSTOMER_FIELD_MAP, resolveSyncedCustomerField } from '../utils/customerSync';
 import { 
   FileText, 
   RotateCcw, 
@@ -21,24 +22,30 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
   const totalKwp = ((panelsCount * defaultPanelWattage) / 1000).toFixed(2);
   const cost = Number(pricing.bankCost !== undefined ? pricing.bankCost : (pricing.totalCost || pricing.customerCost || 0));
 
-  const getInitialState = () => {
+  const getInitialState = (initialDiscom = quotation?.discom || {}) => {
     return {
+      ...(initialDiscom._manualOverrides ? { _manualOverrides: { ...initialDiscom._manualOverrides } } : {}),
       // 1. REAL APPLICANT & QUOTATION PARTICULARS
       regNo: initialDiscom.regNo || '',
       regDate: initialDiscom.regDate || quotation?.date || '',
-      applicantName: initialDiscom.applicantName !== undefined ? initialDiscom.applicantName : (customer.name || ''),
-      uscNo: initialDiscom.uscNo !== undefined ? initialDiscom.uscNo : (customer.consumerNo || ''),
+      applicantName: resolveSyncedCustomerField(initialDiscom, 'applicantName', customer.name || '', ''),
+      uscNo: resolveSyncedCustomerField(initialDiscom, 'uscNo', customer.consumerNo || '', ''),
       category: initialDiscom.category || (isDomesticCategory(customer.category) ? 'LT-I Domestic' : (String(customer.category).toLowerCase().includes('indus') ? 'LT-III Industrial' : 'LT-II Commercial')),
       subCategory: initialDiscom.subCategory || (isDomesticCategory(customer.category) ? 'Individual Residential' : (String(customer.category).toLowerCase().includes('indus') ? 'Industrial Unit' : 'Commercial Establishment')),
       loadKw: initialDiscom.loadKw || (system.capacityKw ? `${system.capacityKw} kW` : `${capacity} kW`),
-      distributionSection: initialDiscom.distributionSection || (customer.district ? `${customer.district} Section` : ''),
+      distributionSection: resolveSyncedCustomerField(
+        initialDiscom,
+        'distributionSection',
+        customer.district ? `${customer.district} Section` : '',
+        ''
+      ),
       poleNumber: initialDiscom.poleNumber || '',
-      address: initialDiscom.address !== undefined ? initialDiscom.address : (customer.addressLine1 || customer.address || ''),
-      mobile: initialDiscom.mobile !== undefined ? initialDiscom.mobile : (customer.phone || customer.mobile || ''),
-      email: initialDiscom.email !== undefined ? initialDiscom.email : (customer.email || ''),
-      district: initialDiscom.district !== undefined ? initialDiscom.district : (customer.district || ''),
-      state: initialDiscom.state || customer.state || 'TELANGANA',
-      pinCode: initialDiscom.pinCode !== undefined ? initialDiscom.pinCode : (customer.pinCode || customer.pincode || ''),
+      address: resolveSyncedCustomerField(initialDiscom, 'address', customer.addressLine1 || customer.address || '', ''),
+      mobile: resolveSyncedCustomerField(initialDiscom, 'mobile', customer.phone || customer.mobile || '', ''),
+      email: resolveSyncedCustomerField(initialDiscom, 'email', customer.email || '', ''),
+      district: resolveSyncedCustomerField(initialDiscom, 'district', customer.district || '', ''),
+      state: resolveSyncedCustomerField(initialDiscom, 'state', customer.state || 'TELANGANA', 'TELANGANA'),
+      pinCode: resolveSyncedCustomerField(initialDiscom, 'pinCode', customer.pinCode || customer.pincode || '', ''),
       
       // 2. REAL PART B STATUTORY & SYSTEM CAPACITIES
       projectModel: 'CAPEX',
@@ -104,16 +111,37 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
     };
   };
 
-  const [discomData, setDiscomData] = useState(getInitialState);
+  const [discomData, setDiscomData] = useState(() => getInitialState(initialDiscom));
   const [activeSheet, setActiveSheet] = useState('all'); // 'all', 'vb', 'partb', 'iv'
 
   useEffect(() => {
-    setDiscomData(getInitialState());
-  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost, customer.name, customer.consumerNo]);
+    setDiscomData(getInitialState(initialDiscom));
+  }, [
+    quotation?.id,
+    quotation?.date,
+    quotation?.refNo,
+    pricing.bankCost,
+    pricing.totalCost,
+    customer.name,
+    customer.consumerNo,
+    customer.addressLine1,
+    customer.phone,
+    customer.email,
+    customer.district,
+    customer.state,
+    customer.pinCode,
+    customer.category
+  ]);
 
   const handleChange = (field, value) => {
     setDiscomData(prev => {
       const updated = { ...prev, [field]: value };
+      if (field in DISCOM_CUSTOMER_FIELD_MAP || field === 'distributionSection') {
+        updated._manualOverrides = {
+          ...(prev._manualOverrides || {}),
+          [field]: true
+        };
+      }
       if (onUpdateDiscom) {
         onUpdateDiscom(updated);
       }
@@ -134,7 +162,7 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
   };
 
   const handleReset = () => {
-    const defaultState = getInitialState();
+    const defaultState = getInitialState({ _manualOverrides: {} });
     setDiscomData(defaultState);
     if (onUpdateDiscom) {
       onUpdateDiscom(defaultState);

@@ -2,8 +2,24 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAuthorizedAdmin() {
+      return request.auth != null
+        && request.auth.uid == 'EfudOsKTcpeu9jEOfXsNKEOIdCI2';
+    }
+
+    // Quotations collection (actual path: quotations/{quotationId})
+    match /quotations/{quotationId} {
+      allow read, write: if isAuthorizedAdmin();
+    }
+
+    // Master application settings singleton (actual path: settings/master)
+    match /settings/master {
+      allow read, write: if isAuthorizedAdmin();
+    }
+
+    // Deny all unspecified collections, subcollections, and paths by default
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

@@ -19,7 +19,7 @@ import { AdvanceReceiptView } from './AdvanceReceiptView';
 import { GstInvoiceView } from './GstInvoiceView';
 import { DiscomReportView } from './DiscomReportView';
 import { convertToCustomerFormat } from '../utils/quotationAdapter';
-import { formatINR, numberToWordsINR, calculateGSTBreakdown, getExportFileName, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
+import { formatINR, numberToWordsINR, calculateGSTBreakdown, getExportFileName, generateMasterRefNo, extractSequenceNumber, isDomesticCategory } from '../utils/calculations';
 
 export const ProposalPreviewModal = ({ 
   quotation, 
@@ -95,29 +95,33 @@ export const ProposalPreviewModal = ({
   const currentPagesList = formatMode === 'bank' ? bankPages : customerPages;
 
   // Convert quotation for customer format components
-  const { quotation: customerQuotation, settings: customerSettings } = convertToCustomerFormat(quotation);
+  const { quotation: customerQuotation, settings: customerSettings } = convertToCustomerFormat(currentQuotation);
 
   // STRICT GUARANTEE: Bank Proposal strictly uses Bank PO Pricing only (never customer quotation price)
-  const bankCostVal = Number(quotation.pricing?.bankCost || (quotation.pricing?.customerCost ? Math.round(quotation.pricing.customerCost * 1.12) : quotation.pricing?.totalCost) || 0);
-  const bankSubsidyVal = Number(quotation.pricing?.subsidyAmount !== undefined ? quotation.pricing.subsidyAmount : 78000);
+  const bankCostVal = Number(currentQuotation.pricing?.bankCost || (currentQuotation.pricing?.customerCost ? Math.round(currentQuotation.pricing.customerCost * 1.12) : currentQuotation.pricing?.totalCost) || 0);
+  const bankSubsidyVal = Number(
+    currentQuotation.pricing?.subsidyAmount !== undefined
+      ? currentQuotation.pricing.subsidyAmount
+      : (isDomesticCategory(currentQuotation.customer?.category) ? 78000 : 0)
+  );
   const bankNetVal = Math.max(0, bankCostVal - bankSubsidyVal);
 
   const bankQuotation = {
-    ...quotation,
-    bank: quotation.bank || {
+    ...currentQuotation,
+    bank: currentQuotation.bank || {
       accountName: "SRIMAAN SOLAR SOLUTIONS",
       accountNo: "50200095253784",
       ifscCode: "HDFC0001631",
       bankName: "HDFC BANK"
     },
-    bank2: quotation.bank2 || {
+    bank2: currentQuotation.bank2 || {
       accountName: "SRIMAAN SOLAR SOLUTIONS",
       accountNo: "44813579950",
       ifscCode: "SBIN0065049",
       bankName: "STATE BANK OF INDIA"
     },
     pricing: {
-      ...quotation.pricing,
+      ...currentQuotation.pricing,
       bankCost: bankCostVal,
       totalCost: bankCostVal, // Enforce Bank PO Cost as totalCost for all 7 Bank pages
       subsidyAmount: bankSubsidyVal,

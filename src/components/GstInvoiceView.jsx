@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { formatINR, numberToWordsINR, calculateGSTBreakdown, isDomesticCategory, generateMasterRefNo, extractSequenceNumber } from '../utils/calculations';
+import { INVOICE_CUSTOMER_FIELD_MAP, resolveSyncedCustomerField } from '../utils/customerSync';
 import { 
   FileText, 
   RotateCcw, 
@@ -49,13 +50,13 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
     return {
       invoiceNo: effectiveInvoiceNo,
       invoiceDate: initialInvoice.invoiceDate || quotation?.date || '',
-      customerName: initialInvoice.customerName !== undefined ? initialInvoice.customerName : (customer.name || ''),
-      addressLine1: initialInvoice.addressLine1 !== undefined ? initialInvoice.addressLine1 : (customer.addressLine1 || customer.address || ''),
-      district: initialInvoice.district !== undefined ? initialInvoice.district : (customer.district || ''),
-      state: initialInvoice.state || customer.state || 'TELANGANA',
-      pinCode: initialInvoice.pinCode !== undefined ? initialInvoice.pinCode : (customer.pinCode || customer.pincode || ''),
-      mobile: initialInvoice.mobile !== undefined ? initialInvoice.mobile : (customer.phone || customer.mobile || ''),
-      consumerNo: initialInvoice.consumerNo !== undefined ? initialInvoice.consumerNo : (customer.consumerNo || quotation?.refNo || ''),
+      customerName: resolveSyncedCustomerField(initialInvoice, 'customerName', customer.name || '', ''),
+      addressLine1: resolveSyncedCustomerField(initialInvoice, 'addressLine1', customer.addressLine1 || customer.address || '', ''),
+      district: resolveSyncedCustomerField(initialInvoice, 'district', customer.district || '', ''),
+      state: resolveSyncedCustomerField(initialInvoice, 'state', customer.state || 'TELANGANA', 'TELANGANA'),
+      pinCode: resolveSyncedCustomerField(initialInvoice, 'pinCode', customer.pinCode || customer.pincode || '', ''),
+      mobile: resolveSyncedCustomerField(initialInvoice, 'mobile', customer.phone || customer.mobile || '', ''),
+      consumerNo: resolveSyncedCustomerField(initialInvoice, 'consumerNo', customer.consumerNo || quotation?.refNo || '', ''),
       capacityKw: capacity,
       panelsCount: panelsCount,
       moduleBrand: moduleBrand,
@@ -63,21 +64,43 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
       totalCost: cost,
       hsnGoods: initialInvoice.hsnGoods || '8504',
       sacServices: initialInvoice.sacServices || '9954',
-      signatoryName: initialInvoice.signatoryName || 'T.RAVINDRA CHARY'
+      signatoryName: initialInvoice.signatoryName || 'T.RAVINDRA CHARY',
+      ...(initialInvoice._manualOverrides ? { _manualOverrides: { ...initialInvoice._manualOverrides } } : {})
     };
   };
 
   const [invoiceData, setInvoiceData] = useState(getInitialState);
   const [isInlineEditing, setIsInlineEditing] = useState(false);
 
-  // Synchronize state if quotation prop changes
+  // Synchronize state if quotation prop or master customer fields change
   useEffect(() => {
     setInvoiceData(getInitialState());
-  }, [quotation?.id, quotation?.date, pricing.bankCost, pricing.totalCost, pricing.customerCost, quotation?.masterRefNo]);
+  }, [
+    quotation?.id,
+    quotation?.date,
+    quotation?.masterRefNo,
+    quotation?.refNo,
+    pricing.bankCost,
+    pricing.totalCost,
+    pricing.customerCost,
+    customer.name,
+    customer.addressLine1,
+    customer.district,
+    customer.state,
+    customer.pinCode,
+    customer.phone,
+    customer.consumerNo
+  ]);
 
   const handleChange = (field, value) => {
     setInvoiceData(prev => {
       const updated = { ...prev, [field]: value };
+      if (field in INVOICE_CUSTOMER_FIELD_MAP) {
+        updated._manualOverrides = {
+          ...(prev._manualOverrides || {}),
+          [field]: true
+        };
+      }
       if (onUpdateInvoice) {
         onUpdateInvoice(updated);
       }
@@ -89,6 +112,7 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice }) => {
     const defaultMasterPoNo = quotation?.masterRefNo || generateMasterRefNo(extractSequenceNumber(quotation));
     const defaultState = {
       invoiceNo: defaultMasterPoNo,
+      _manualOverrides: {},
       invoiceDate: quotation?.date || '',
       customerName: customer.name || '',
       addressLine1: customer.addressLine1 || customer.address || '',
