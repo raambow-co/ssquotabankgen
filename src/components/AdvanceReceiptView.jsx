@@ -740,12 +740,12 @@ export const AdvanceReceiptView = ({ quotation, onUpdateReceipt }) => {
                 </div>
               </div>
 
-              {/* Official Blue Round Seal */}
+              {/* Official Round Seal */}
               <div className="absolute right-6 top-6 pointer-events-none">
                 <img
-                  src="/assets/srimaan_seal.jpeg"
+                  src="/assets/srimaan_seal.png"
                   alt="Srimaan Solar Official Seal"
-                  className="h-20 w-20 object-contain mix-blend-multiply opacity-90 drop-shadow-xs rotate-[-6deg]"
+                  className="h-24 w-24 object-contain mix-blend-multiply opacity-95 rotate-[-6deg]"
                 />
               </div>
 

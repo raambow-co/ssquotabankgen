@@ -3,8 +3,13 @@ import ASSETS from '../assets/assetsData';
 import { PageHeader, PageFooter } from './PageHeader';
 
 export const Page1 = ({ data }) => {
-  const { refNo, date, customer, company, system } = data;
+  const { refNo, date, customer, company = {}, system } = data;
   const capacity = system?.capacityKw || 5;
+  const companyName = company?.name || company?.legalName || company?.tradeName || "M/s. SRIMAAN SOLAR SOLUTIONS";
+  const gstNo = company?.gstNo || company?.gstin || "36ADPPT2441N1ZW";
+  const panNo = company?.panNo || company?.pan || "ADPPT2441N";
+  const vendorRegNo = company?.vendorRegNo || company?.cin || "TSRE250511";
+  const officeAddress = company?.officeAddress || company?.address || "#6-210, Sriramnagar, Behind Autonagar, Warangal X Road, Edulapuram Muncipalty, Khammam District, Telangana State 507003";
 
   const formatCustomerName = (cust) => {
     const rawName = cust?.name || '';
@@ -83,7 +88,7 @@ export const Page1 = ({ data }) => {
 
             <div className="company-quote-box border-2 border-black p-3 text-center rounded-xs max-w-lg mx-auto bg-white shadow-xs">
               <p className="font-extrabold text-[#006699] text-base leading-tight tracking-wide uppercase">
-                {company.name}
+                {companyName}
               </p>
               <p className="font-bold text-[#006699] text-xs leading-snug mt-1 max-w-md mx-auto">
                 <span className="font-extrabold text-gray-900">Registered Office: </span>
@@ -100,11 +105,11 @@ export const Page1 = ({ data }) => {
                 Email: {company.email}
               </p>
               <p className="font-bold text-red-600 text-xs tracking-wider mt-1.5 pt-1 border-t border-gray-200">
-                <span>GSTNO: {company.gstNo}</span>
-                <span className="ml-6">PANNO: {company.panNo}</span>
+                <span>GSTNO: {gstNo}</span>
+                <span className="ml-6">PANNO: {panNo}</span>
               </p>
               <p className="font-extrabold text-[#154360] text-xs tracking-wider mt-1 pt-0.5 border-t border-gray-100">
-                <span>VENDOR REG. NO: {company.vendorRegNo || "TSRE250511"}</span>
+                <span>VENDOR REG. NO: {vendorRegNo}</span>
               </p>
             </div>
           </div>
@@ -112,7 +117,7 @@ export const Page1 = ({ data }) => {
       </div>
 
       {/* Pinned Purple Footer */}
-      <PageFooter address={company.officeAddress} />
+      <PageFooter address={officeAddress} />
     </div>
   );
 };

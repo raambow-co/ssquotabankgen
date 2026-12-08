@@ -7,6 +7,11 @@
   box-sizing: border-box;
 }
 
+.discom-compact-table td {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
 body {
   margin: 0;
   padding: 0;
@@ -101,6 +106,11 @@ body {
   box-sizing: border-box;
 }
 
+.discom-compact-table td {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
 /* ====================================================================
    A4 DOCUMENT ACCURATE PRINT & SCREEN SPECIFICATIONS
    Standard A4 Dimensions: 210mm x 297mm
@@ -119,8 +129,14 @@ body {
   flex-direction: column;
   justify-content: flex-start;
   margin: 0 auto;
+  padding: 3.5mm 0 3.5mm 0;
   color: #000000;
   box-sizing: border-box;
+}
+
+.discom-compact-table td {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
 }
 
 .pdf-page-header {
@@ -317,11 +333,10 @@ body {
   .a4-page,
   .a4-preview-sheet {
     width: 210mm !important;
-    height: 297mm !important;
-    max-height: 297mm !important;
-    min-height: 297mm !important;
+    height: 296.5mm !important;
+    max-height: 296.5mm !important;
+    min-height: 296.5mm !important;
     margin: 0 !important;
-    padding: 0 !important;
     box-shadow: none !important;
     page-break-after: always !important;
     break-after: page !important;
@@ -331,6 +346,10 @@ body {
     display: flex !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  .a4-page {
+    padding: 3.5mm 0 3.5mm 0 !important;
   }
 
   /* Ensure background colors & images are rendered at 100% fidelity */

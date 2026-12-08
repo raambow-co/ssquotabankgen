@@ -702,11 +702,11 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
                     <div className="grid grid-cols-4 gap-2 pt-1 text-center text-[8.5pt]">
                       <div className="flex flex-col items-center justify-between min-h-[85px]">
                         <div className="font-bold">Vendor Signature</div>
-                        <div className="h-10 w-10 flex items-center justify-center my-0.5">
+                        <div className="h-20 w-20 flex items-center justify-center my-0.5">
                           <img
-                            src="/assets/srimaan_seal.jpeg"
+                            src="/assets/srimaan_seal.png"
                             alt="Seal"
-                            className="max-h-full max-w-full object-contain mix-blend-multiply opacity-85"
+                            className="max-h-full max-w-full object-contain mix-blend-multiply opacity-95"
                           />
                         </div>
                         <div className="text-[7.5pt] font-semibold text-gray-700">(with stamp)</div>
@@ -914,11 +914,11 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
                     <div className="grid grid-cols-4 gap-2 pt-1 text-center text-[8.5pt]">
                       <div className="flex flex-col items-center justify-between min-h-[85px]">
                         <div className="font-bold">Vendor Signature</div>
-                        <div className="h-10 w-10 flex items-center justify-center my-0.5">
+                        <div className="h-20 w-20 flex items-center justify-center my-0.5">
                           <img
-                            src="/assets/srimaan_seal.jpeg"
+                            src="/assets/srimaan_seal.png"
                             alt="Seal"
-                            className="max-h-full max-w-full object-contain mix-blend-multiply opacity-85"
+                            className="max-h-full max-w-full object-contain mix-blend-multiply opacity-95"
                           />
                         </div>
                         <div className="text-[7.5pt] font-semibold text-gray-700">(with stamp)</div>
@@ -954,8 +954,8 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
         {/* SHEET 3: IV (ANNEXURE-IV) - EXACT EXCEL REPLICA              */}
         {/* ============================================================ */}
         {(activeSheet === 'all' || activeSheet === 'iv') && (
-          <div className="a4-preview-sheet p-6 sm:p-8 bg-white text-black font-serif relative overflow-hidden w-[210mm] min-h-[297mm] mx-auto shadow-md print:shadow-none print:m-0 print:border-none print:p-6">
-            <table className="w-full border-collapse border border-black text-[8.5pt] leading-tight bg-white">
+          <div className="a4-preview-sheet p-4 sm:p-5 bg-white text-black font-serif relative overflow-hidden w-[210mm] min-h-[297mm] mx-auto shadow-md print:shadow-none print:m-0 print:border-none print:p-4">
+            <table className="discom-compact-table w-full border-collapse border border-black text-[7.8pt] leading-tight bg-white">
               <colgroup>
                 <col className="w-[6%]" />
                 <col className="w-[47%]" />
@@ -964,7 +964,7 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
               <tbody>
                 {/* Row 1: Merged Title */}
                 <tr>
-                  <td colSpan={3} className="border border-black p-2 text-center font-bold text-[10pt] leading-snug">
+                  <td colSpan={3} className="border border-black py-1 px-2 text-center font-bold text-[9.5pt] leading-snug">
                     ANNEXURE-IV<br />
                     Work&nbsp;Completion&nbsp;Report&nbsp;for&nbsp;Synchronization&nbsp;of&nbsp;Rooftop&nbsp;Solar&nbsp;PV&nbsp;System<br />
                     <span className="font-normal text-[8.5pt]">(To be submitted by Eligible Consumer/Applicant)</span>
@@ -1307,21 +1307,21 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
 
                 {/* Row 44: Signatures (2 Parties) */}
                 <tr>
-                  <td colSpan={3} className="border border-black p-2">
-                    <div className="grid grid-cols-2 gap-4 pt-1 text-center text-[8.5pt]">
-                      <div className="flex flex-col items-center justify-between min-h-[85px]">
+                  <td colSpan={3} className="border border-black p-1.5">
+                    <div className="grid grid-cols-2 gap-4 pt-0.5 text-center text-[8pt]">
+                      <div className="flex flex-col items-center justify-between min-h-[72px]">
                         <div className="font-bold">Vendor Signature(with Stamp)</div>
-                        <div className="h-10 w-10 flex items-center justify-center my-0.5">
+                        <div className="h-16 w-16 flex items-center justify-center my-0.5">
                           <img
-                            src="/assets/srimaan_seal.jpeg"
+                            src="/assets/srimaan_seal.png"
                             alt="Seal"
-                            className="max-h-full max-w-full object-contain mix-blend-multiply opacity-85"
+                            className="max-h-full max-w-full object-contain mix-blend-multiply opacity-95"
                           />
                         </div>
                         <div className="text-[7.5pt] font-bold">FOR : SRIMAAN SOLAR SOLUTIONS</div>
                       </div>
 
-                      <div className="flex flex-col items-center justify-between min-h-[85px]">
+                      <div className="flex flex-col items-center justify-between min-h-[72px]">
                         <div className="font-bold">Eligible Consumer Signature</div>
                         <div className="h-8"></div>
                         <div className="text-[7.5pt] font-bold uppercase">{applicantName}</div>

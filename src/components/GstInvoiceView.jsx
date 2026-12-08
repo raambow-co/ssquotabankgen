@@ -59,13 +59,24 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
       mobile: resolveSyncedCustomerField(initialInvoice, 'mobile', customer.phone || customer.mobile || '', ''),
       consumerNo: resolveSyncedCustomerField(initialInvoice, 'consumerNo', customer.consumerNo || quotation?.refNo || '', ''),
       capacityKw: capacity,
-      panelsCount: panelsCount,
-      moduleBrand: moduleBrand,
-      inverterBrand: inverterBrand,
+      panelsCount: initialInvoice.panelsCount ?? panelsCount,
+      moduleBrand: initialInvoice.moduleBrand || moduleBrand,
+      inverterBrand: initialInvoice.inverterBrand || inverterBrand,
+      servicesDescription: initialInvoice.servicesDescription || 'Galvanized Structure ,Polycab Cables,ACDB,DCDB Boxes,Junction Boxes, Earthing Kit,& Other accessories as required,Erection,Plumbing,Civil work,Transportation ,Installation and Commissioning Services',
       totalCost: cost,
       hsnGoods: initialInvoice.hsnGoods || '8504',
       sacServices: initialInvoice.sacServices || '9954',
       signatoryName: initialInvoice.signatoryName || 'T.RAVINDRA CHARY',
+      companyName: initialInvoice.companyName || 'SRIMAAN SOLAR SOLUTIONS',
+      companyAddress1: initialInvoice.companyAddress1 || '# 6-210,Sriramnagar Auto nagar,Warangal x road',
+      companyAddress2: initialInvoice.companyAddress2 || 'Khammam-507003,Telangana,India',
+      companyPhone: initialInvoice.companyPhone || '9347416140,9912416140',
+      companyGstin: initialInvoice.companyGstin || '36ADPPT2441N1ZW',
+      companyVendorRegNo: initialInvoice.companyVendorRegNo || 'TSRE250511',
+      companyEmail: initialInvoice.companyEmail || 'Ravindrachary1972@gmail.com',
+      companyStateName: initialInvoice.companyStateName || 'TELANGANA',
+      companyStateCode: initialInvoice.companyStateCode || '36',
+      billTo: initialInvoice.billTo || '',
       ...(initialInvoice._manualOverrides ? { _manualOverrides: { ...initialInvoice._manualOverrides } } : {})
     };
   };
@@ -126,10 +137,21 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
       panelsCount: Number(system.panelsCount || Math.max(1, Math.round((Number(system.capacityKw || 3) * 1000) / (Number(system.panelWattage) || 600)))),
       moduleBrand: system.moduleBrand || "Waaree Energies 600Wp TOPCon",
       inverterBrand: system.inverterBrand || `${system.capacityKw || 3} KW On-Grid Inverter`,
+      servicesDescription: 'Galvanized Structure ,Polycab Cables,ACDB,DCDB Boxes,Junction Boxes, Earthing Kit,& Other accessories as required,Erection,Plumbing,Civil work,Transportation ,Installation and Commissioning Services',
       totalCost: defaultCost,
       hsnGoods: '8504',
       sacServices: '9954',
-      signatoryName: 'T.RAVINDRA CHARY'
+      signatoryName: 'T.RAVINDRA CHARY',
+      companyName: 'SRIMAAN SOLAR SOLUTIONS',
+      companyAddress1: '# 6-210,Sriramnagar Auto nagar,Warangal x road',
+      companyAddress2: 'Khammam-507003,Telangana,India',
+      companyPhone: '9347416140,9912416140',
+      companyGstin: '36ADPPT2441N1ZW',
+      companyVendorRegNo: 'TSRE250511',
+      companyEmail: 'Ravindrachary1972@gmail.com',
+      companyStateName: 'TELANGANA',
+      companyStateCode: '36',
+      billTo: ''
     };
     setInvoiceData(defaultState);
     if (onUpdateInvoice) {
@@ -151,10 +173,21 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
     panelsCount,
     moduleBrand,
     inverterBrand,
+    servicesDescription,
     totalCost,
     hsnGoods,
     sacServices,
-    signatoryName
+    signatoryName,
+    companyName,
+    companyAddress1,
+    companyAddress2,
+    companyPhone,
+    companyGstin,
+    companyVendorRegNo,
+    companyEmail,
+    companyStateName,
+    companyStateCode,
+    billTo
   } = invoiceData;
 
   // Compute statutory 70:30 GST breakdown strictly on 100% full invoice amount
@@ -170,6 +203,11 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
     equipmentRows
   } = extractNormalizedEquipmentSerials(quotation);
   const equipmentPagination = buildGstInvoiceEquipmentPagination(equipmentRows);
+  const annexurePages = [];
+  const ANNEXURE_ROWS_PER_PAGE = 44;
+  for (let i = 0; i < equipmentRows.length; i += ANNEXURE_ROWS_PER_PAGE) {
+    annexurePages.push(equipmentRows.slice(i, i + ANNEXURE_ROWS_PER_PAGE));
+  }
 
   const handleEditEquipmentSerial = (kind, index, nextVal) => {
     if (!onUpdateDiscom) return;
@@ -302,7 +340,7 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
       {/* ============================================================== */}
       <div className="a4-preview-sheet p-6 sm:p-8 bg-white text-black font-sans relative overflow-hidden w-[210mm] min-h-[297mm] mx-auto shadow-lg flex flex-col justify-between">
         {/* Outer Solid Master Border */}
-        <div className="border-[2px] border-black h-full flex flex-col p-0 overflow-hidden text-[9pt]">
+        <div className="border-[2px] border-black flex flex-col p-0 overflow-hidden text-[9pt]">
           
           {/* Top Header: GST INVOICE */}
           <div className="py-1 px-3 border-b-2 border-black text-center bg-white">
@@ -313,23 +351,101 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
 
           {/* Company Details & Right Logo/Meta Grid */}
           <div className="grid grid-cols-12 border-b-2 border-black">
-            {/* Left Box: Company Info (7 Cols) */}
+            {/* Left Box: Company Info (8 Cols) */}
             <div className="col-span-8 p-3 border-r-2 border-black flex flex-col justify-center space-y-1">
-              <h2 className="text-base sm:text-lg font-black tracking-wide text-[#c2410c] uppercase font-serif">
-                SRIMAAN SOLAR SOLUTIONS
-              </h2>
+              {isInlineEditing ? (
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => handleChange('companyName', e.target.value)}
+                  className="text-base sm:text-lg font-black tracking-wide text-[#c2410c] uppercase font-serif border-b border-dashed border-amber-600 bg-amber-50/50 outline-none w-full px-1"
+                />
+              ) : (
+                <h2 className="text-base sm:text-lg font-black tracking-wide text-[#c2410c] uppercase font-serif">
+                  {companyName}
+                </h2>
+              )}
               <div className="text-[9pt] leading-tight text-black font-bold space-y-0.5">
-                <p># 6-210,Sriramnagar Auto nagar,Warangal x road</p>
-                <p>Khammam-507003,Telangana,India</p>
-                <p>Mob. No 9347416140,9912416140</p>
-                <p className="pt-0.5 font-bold">
-                  GSTIN : <strong className="font-mono text-black font-extrabold">36ADPPT2441N1ZW</strong> &nbsp;
-                  <span>VENDOR REG.NO :TSRE250511</span>
-                </p>
-                <p>Email id :Ravindrachary1972@gmail.com</p>
-                <p className="font-black text-black pt-0.5 tracking-wider">
-                  STATE NAME : &nbsp;&nbsp; TELANGANA &nbsp;&nbsp;&nbsp;&nbsp; CODE : 36
-                </p>
+                {isInlineEditing ? (
+                  <>
+                    <input
+                      type="text"
+                      value={companyAddress1}
+                      onChange={(e) => handleChange('companyAddress1', e.target.value)}
+                      className="w-full border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                    />
+                    <input
+                      type="text"
+                      value={companyAddress2}
+                      onChange={(e) => handleChange('companyAddress2', e.target.value)}
+                      className="w-full border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                    />
+                    <div className="flex items-center gap-1">
+                      <span>Mob. No</span>
+                      <input
+                        type="text"
+                        value={companyPhone}
+                        onChange={(e) => handleChange('companyPhone', e.target.value)}
+                        className="flex-1 border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span>GSTIN :</span>
+                      <input
+                        type="text"
+                        value={companyGstin}
+                        onChange={(e) => handleChange('companyGstin', e.target.value)}
+                        className="w-36 font-mono font-extrabold border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                      <span>VENDOR REG.NO :</span>
+                      <input
+                        type="text"
+                        value={companyVendorRegNo}
+                        onChange={(e) => handleChange('companyVendorRegNo', e.target.value)}
+                        className="w-28 font-mono border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span>Email id :</span>
+                      <input
+                        type="text"
+                        value={companyEmail}
+                        onChange={(e) => handleChange('companyEmail', e.target.value)}
+                        className="flex-1 border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 pt-0.5 font-black">
+                      <span>STATE NAME :</span>
+                      <input
+                        type="text"
+                        value={companyStateName}
+                        onChange={(e) => handleChange('companyStateName', e.target.value)}
+                        className="w-28 border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                      <span>CODE :</span>
+                      <input
+                        type="text"
+                        value={companyStateCode}
+                        onChange={(e) => handleChange('companyStateCode', e.target.value)}
+                        className="w-12 border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p>{companyAddress1}</p>
+                    <p>{companyAddress2}</p>
+                    <p>Mob. No {companyPhone}</p>
+                    <p className="pt-0.5 font-bold">
+                      GSTIN : <strong className="font-mono text-black font-extrabold">{companyGstin}</strong> &nbsp;
+                      <span>VENDOR REG.NO :{companyVendorRegNo}</span>
+                    </p>
+                    <p>Email id :{companyEmail}</p>
+                    <p className="font-black text-black pt-0.5 tracking-wider">
+                      STATE NAME : &nbsp;&nbsp; {companyStateName} &nbsp;&nbsp;&nbsp;&nbsp; CODE : {companyStateCode}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 
@@ -379,21 +495,14 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                   />
                 </div>
               </div>
-
-              {/* Blank Transporter / Delivery Lines Grid */}
-              <div className="border-t border-black divide-y divide-black text-[7.5pt]">
-                <div className="h-4 px-1.5 flex items-center text-gray-400"></div>
-                <div className="h-4 px-1.5 flex items-center text-gray-400"></div>
-                <div className="h-4 px-1.5 flex items-center text-gray-400"></div>
-              </div>
             </div>
           </div>
 
           {/* Customer / Consignee & Bill To Section */}
           <div className="border-b-2 border-black">
             <div className="grid grid-cols-12">
-              {/* Customer Particulars (Left 8 Cols) */}
-              <div className="col-span-8 p-2.5 border-r-2 border-black space-y-1">
+              {/* Customer Particulars (Full 12 Cols) */}
+              <div className="col-span-12 p-2.5 space-y-1">
                 <div className="font-bold text-black text-[9pt]">
                   Customer Name Consignee (ship to)
                 </div>
@@ -411,12 +520,36 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                 </div>
                 <div className="text-gray-900 font-semibold text-[8.5pt]">
                   {isInlineEditing ? (
-                    <input
-                      type="text"
-                      value={addressLine1}
-                      onChange={(e) => handleChange('addressLine1', e.target.value)}
-                      className="w-full border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
-                    />
+                    <div className="grid grid-cols-12 gap-1.5">
+                      <input
+                        type="text"
+                        value={addressLine1}
+                        onChange={(e) => handleChange('addressLine1', e.target.value)}
+                        placeholder="Address"
+                        className="col-span-6 border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={district}
+                        onChange={(e) => handleChange('district', e.target.value)}
+                        placeholder="District"
+                        className="col-span-2 border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={state}
+                        onChange={(e) => handleChange('state', e.target.value)}
+                        placeholder="State"
+                        className="col-span-2 border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={pinCode}
+                        onChange={(e) => handleChange('pinCode', e.target.value)}
+                        placeholder="PIN"
+                        className="col-span-2 border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                      />
+                    </div>
                   ) : (
                     `${addressLine1}, ${district}, ${state} - ${pinCode}`
                   )}
@@ -434,44 +567,45 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                     <span className="font-mono">{mobile}</span>
                   )}
                 </div>
-                <div className="pt-1 text-[8.5pt] font-black text-black">
-                  BILL TO : <span className="font-bold">{customerName}, {district}</span>
+                <div className="pt-1 text-[8.5pt] font-black text-black flex items-center gap-1">
+                  <span>BILL TO :</span>
+                  {isInlineEditing ? (
+                    <input
+                      type="text"
+                      value={billTo || `${customerName}${district ? `, ${district}` : ''}`}
+                      onChange={(e) => handleChange('billTo', e.target.value)}
+                      className="flex-1 font-bold border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                    />
+                  ) : (
+                    <span className="font-bold">{billTo || `${customerName}${district ? `, ${district}` : ''}`}</span>
+                  )}
                 </div>
-              </div>
-
-              {/* Right Side Blank / Delivery Column (4 Cols) */}
-              <div className="col-span-4 divide-y divide-black text-[8pt]">
-                <div className="h-6 px-2 flex items-center text-gray-500 font-medium"></div>
-                <div className="h-6 px-2 flex items-center text-gray-500 font-medium"></div>
-                <div className="h-6 px-2 flex items-center text-gray-500 font-medium"></div>
-                <div className="h-6 px-2 flex items-center text-gray-500 font-medium"></div>
               </div>
             </div>
 
-            {/* Consumer UNC Identifier Strip */}
-            <div className="border-t-2 border-black px-2.5 py-1 bg-slate-50 font-mono font-bold text-black text-[9pt] flex items-center justify-between">
-              <span>
+            {/* Consumer USC Identifier Strip (shown when present or inline editing) */}
+            {(consumerNo || isInlineEditing) && (
+              <div className="border-t-2 border-black px-2.5 py-1 bg-slate-50 font-mono font-bold text-black text-[9pt] flex items-center gap-2">
+                <span className="text-[8pt] font-sans font-bold text-gray-700">USC / Service No:</span>
                 {isInlineEditing ? (
                   <input
                     type="text"
                     value={consumerNo}
                     onChange={(e) => handleChange('consumerNo', e.target.value)}
-                    className="border-b border-dashed border-amber-600 bg-amber-50 px-1 outline-none font-mono"
+                    placeholder="Enter USC / Consumer No"
+                    className="border-b border-dashed border-amber-600 bg-amber-50 px-1 outline-none font-mono flex-1"
                   />
                 ) : (
-                  consumerNo
+                  <span>{consumerNo}</span>
                 )}
-              </span>
-              <span className="text-[7.5pt] font-sans text-gray-600 font-bold uppercase">
-                TSNPDCL / TSSPDCL Net-Metering Consumer Service Connection
-              </span>
-            </div>
+              </div>
+            )}
           </div>
 
           {/* ============================================================== */}
           {/* INVOICE ITEMS & STATUTORY GST TABLE                           */}
           {/* ============================================================== */}
-          <div className="flex-1 flex flex-col justify-start border-b-2 border-black">
+          <div className="flex flex-col justify-start border-b-2 border-black">
             <table className="w-full border-collapse text-[8.5pt]">
               <thead>
                 <tr className="border-b-2 border-black bg-white text-black font-black uppercase text-[8.5pt]">
@@ -490,8 +624,18 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                   </td>
                   <td className="py-2 px-2.5 text-left border-r-2 border-black align-top space-y-3">
                     <div>
-                      <div className="font-bold text-black">
-                        Modules : <span className="font-semibold text-gray-900">{moduleBrand}</span>
+                      <div className="font-bold text-black flex items-center gap-1">
+                        <span>Modules :</span>
+                        {isInlineEditing ? (
+                          <input
+                            type="text"
+                            value={moduleBrand}
+                            onChange={(e) => handleChange('moduleBrand', e.target.value)}
+                            className="flex-1 font-semibold border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                          />
+                        ) : (
+                          <span className="font-semibold text-gray-900">{moduleBrand}</span>
+                        )}
                       </div>
                       <div className="text-[7.5pt] text-gray-600 font-medium">
                         Tier-1 High Efficiency DCR Solar Photovoltaic Modules
@@ -499,8 +643,18 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                     </div>
 
                     <div className="pt-2">
-                      <div className="font-bold text-black">
-                        Inverter : <span className="font-semibold text-gray-900">{inverterBrand}</span>
+                      <div className="font-bold text-black flex items-center gap-1">
+                        <span>Inverter :</span>
+                        {isInlineEditing ? (
+                          <input
+                            type="text"
+                            value={inverterBrand}
+                            onChange={(e) => handleChange('inverterBrand', e.target.value)}
+                            className="flex-1 font-semibold border-b border-dashed border-amber-600 bg-amber-50/50 px-1 outline-none"
+                          />
+                        ) : (
+                          <span className="font-semibold text-gray-900">{inverterBrand}</span>
+                        )}
                       </div>
                       <div className="text-[7.5pt] text-gray-600 font-medium">
                         Smart Grid-Tied Multi-MPPT Inverter with IoT Remote Monitoring
@@ -508,11 +662,34 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                     </div>
                   </td>
                   <td className="py-2 px-2 text-center border-r-2 border-black align-top space-y-3 font-mono">
-                    <div className="font-bold">{panelsCount} Nos</div>
+                    <div className="font-bold">
+                      {isInlineEditing ? (
+                        <div className="flex items-center justify-center gap-1">
+                          <input
+                            type="number"
+                            value={panelsCount}
+                            onChange={(e) => handleChange('panelsCount', Number(e.target.value) || 0)}
+                            className="w-12 text-center font-bold border-b border-dashed border-amber-600 bg-amber-50/50 outline-none"
+                          />
+                          <span>Nos</span>
+                        </div>
+                      ) : (
+                        `${panelsCount} Nos`
+                      )}
+                    </div>
                     <div className="pt-5 font-bold">1 Unit</div>
                   </td>
                   <td className="py-2 px-2 text-center border-r-2 border-black align-top font-mono font-bold">
-                    {hsnGoods}
+                    {isInlineEditing ? (
+                      <input
+                        type="text"
+                        value={hsnGoods}
+                        onChange={(e) => handleChange('hsnGoods', e.target.value)}
+                        className="w-14 text-center font-mono font-bold border-b border-dashed border-amber-600 bg-amber-50/50 outline-none"
+                      />
+                    ) : (
+                      hsnGoods
+                    )}
                   </td>
                   <td className="py-2 px-2.5 text-right pr-3 font-mono font-bold align-top text-black">
                     {formatINR(gst.goodsBase)}
@@ -525,13 +702,31 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                     2
                   </td>
                   <td className="py-2 px-2.5 text-left border-r-2 border-black align-top leading-tight text-[8pt]">
-                    Galvanized Structure ,Polycab Cables,ACDB,DCDB Boxes,Junction Boxes, Earthing Kit,&amp; Other accessories as required,Erection,Plumbing,Civil work,Transportation ,Installation and Commissioning Services
+                    {isInlineEditing ? (
+                      <textarea
+                        rows={3}
+                        value={servicesDescription}
+                        onChange={(e) => handleChange('servicesDescription', e.target.value)}
+                        className="w-full border border-dashed border-amber-600 bg-amber-50/50 p-1 outline-none text-[8pt] leading-tight"
+                      />
+                    ) : (
+                      servicesDescription
+                    )}
                   </td>
                   <td className="py-2 px-2 text-center border-r-2 border-black align-top font-mono font-bold">
                     1 Job
                   </td>
                   <td className="py-2 px-2 text-center border-r-2 border-black align-top font-mono font-bold">
-                    {sacServices}
+                    {isInlineEditing ? (
+                      <input
+                        type="text"
+                        value={sacServices}
+                        onChange={(e) => handleChange('sacServices', e.target.value)}
+                        className="w-14 text-center font-mono font-bold border-b border-dashed border-amber-600 bg-amber-50/50 outline-none"
+                      />
+                    ) : (
+                      sacServices
+                    )}
                   </td>
                   <td className="py-2 px-2.5 text-right pr-3 font-mono font-bold align-top text-black">
                     {formatINR(gst.servicesBase)}
@@ -620,14 +815,23 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                   <td className="py-1.5 px-2 border-r-2 border-black"></td>
                   <td className="py-1.5 px-2 border-r-2 border-black"></td>
                   <td className="py-1.5 px-2.5 text-right pr-3 font-mono font-black text-[10pt] text-black">
-                    {formatINR(gst.totalProjectCost)}
+                    {isInlineEditing ? (
+                      <input
+                        type="number"
+                        value={totalCost}
+                        onChange={(e) => handleChange('totalCost', Number(e.target.value) || 0)}
+                        className="w-24 text-right font-mono font-black border-b border-dashed border-amber-600 bg-amber-50/50 outline-none px-1"
+                      />
+                    ) : (
+                      formatINR(gst.totalProjectCost)
+                    )}
                   </td>
                 </tr>
               </tbody>
             </table>
 
-            {/* SOLAR EQUIPMENT SERIAL NUMBER DETAILS (Unused Space Below Total Row) */}
-            <div className="mt-auto pt-2 flex flex-col justify-end">
+            {/* SOLAR EQUIPMENT SERIAL NUMBER DETAILS */}
+            <div className="flex flex-col justify-start">
               <div className="border-t-2 border-black bg-slate-100 px-2.5 py-1 flex items-center justify-between text-[8pt] font-black uppercase tracking-wider text-black">
                 <span>SOLAR EQUIPMENT SERIAL NUMBER DETAILS</span>
                 {equipmentRows.length > 0 && (
@@ -638,67 +842,19 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                 )}
               </div>
 
-              {equipmentPagination.layoutMode === 'empty' && (
+              {equipmentRows.length === 0 ? (
                 <div className="border-t border-black px-2.5 py-2 text-[7.5pt] text-gray-600 font-medium italic bg-white">
                   No solar panel or inverter serial numbers recorded yet. Populate DCR Numbers &amp; Inverter Serial via Auto-Fill from Documents or the DISCOM &amp; Net-Meter tab.
                 </div>
-              )}
-
-              {equipmentPagination.layoutMode === 'single-column' && (
-                <table className="w-full border-collapse text-[7.5pt] border-t border-black">
-                  <thead>
-                    <tr className="bg-white border-b border-black font-black text-black text-[7.5pt]">
-                      <th className="py-0.5 px-2 text-center border-r border-black w-12">S.No.</th>
-                      <th className="py-0.5 px-2.5 text-left border-r border-black w-36">Equipment</th>
-                      <th className="py-0.5 px-2.5 text-left">Serial Number</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white text-black">
-                    {equipmentPagination.page1Items.map((row) => (
-                      <tr key={`${row.kind}-${row.sNo}`} className="border-b border-black last:border-b-0">
-                        <td className="py-0.5 px-2 text-center font-bold border-r border-black">
-                          {row.sNo}
-                        </td>
-                        <td className="py-0.5 px-2.5 text-left font-semibold border-r border-black">
-                          {row.equipment}
-                        </td>
-                        <td className="py-0.5 px-2.5 text-left">
-                          {renderSerialValue(row)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-
-              {equipmentPagination.layoutMode === 'two-column' && (
-                <>
-                  <table className="w-full border-collapse text-[7pt] border-t border-black">
-                    <thead>
-                      <tr className="bg-white border-b border-black font-black text-black text-[7pt]">
-                        <th className="py-0.5 px-1.5 text-center border-r border-black w-8">S.No</th>
-                        <th className="py-0.5 px-1.5 text-left border-r border-black w-24">Equipment</th>
-                        <th className="py-0.5 px-1.5 text-left border-r-2 border-black">Serial Number</th>
-                        <th className="py-0.5 px-1.5 text-center border-r border-black w-8">S.No</th>
-                        <th className="py-0.5 px-1.5 text-left border-r border-black w-24">Equipment</th>
-                        <th className="py-0.5 px-1.5 text-left">Serial Number</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white text-black">
-                      {renderTwoColumnRows(equipmentPagination.page1Items)}
-                    </tbody>
-                  </table>
-                  {equipmentPagination.hasContinuation && (
-                    <div className="border-t border-black bg-slate-50 px-2.5 py-0.5 text-[7pt] font-bold text-black flex items-center justify-between">
-                      <span>
-                        Showing S.No. 1–{equipmentPagination.page1Items.length} of {equipmentRows.length} equipment serial numbers.
-                      </span>
-                      <span className="uppercase tracking-wide">
-                        Continued on Page 2 (Annexure) →
-                      </span>
-                    </div>
-                  )}
-                </>
+              ) : (
+                <div className="border-t border-black px-2.5 py-2 text-[8pt] text-black font-bold bg-slate-50 flex items-center justify-between">
+                  <span>
+                    Note: Panel serial numbers ({panelSerials.length} Nos){inverterSerial ? ' and Inverter serial number' : ''} are displayed on the next page (Page 2).
+                  </span>
+                  <span className="uppercase tracking-wide text-[7.5pt] text-gray-700 font-extrabold">
+                    See Page 2 (Annexure) →
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -734,21 +890,30 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
             {/* Right Box: Company Signatory & Seal (6 Cols) */}
             <div className="col-span-6 p-2 flex flex-col justify-between items-center text-center">
               <div className="font-extrabold text-black text-[8.5pt] tracking-wider uppercase">
-                FOR : SRIMAAN SOLAR SOLUTIONS
+                FOR : {companyName}
               </div>
 
               {/* Rubber Stamp Image */}
-              <div className="h-16 w-16 my-1 flex items-center justify-center">
+              <div className="h-24 w-24 my-1 flex items-center justify-center">
                 <img
-                  src="/assets/srimaan_seal.jpeg"
+                  src="/assets/srimaan_seal.png"
                   alt="Srimaan Solar Seal"
-                  className="max-h-full max-w-full object-contain mix-blend-multiply opacity-90 rotate-[-5deg]"
+                  className="max-h-full max-w-full object-contain mix-blend-multiply opacity-95 rotate-[-5deg]"
                 />
               </div>
 
               <div className="border-t border-black w-3/4 pt-0.5 text-center">
                 <div className="font-bold text-black text-[8.5pt] uppercase">
-                  {signatoryName}
+                  {isInlineEditing ? (
+                    <input
+                      type="text"
+                      value={signatoryName}
+                      onChange={(e) => handleChange('signatoryName', e.target.value)}
+                      className="w-full text-center font-bold uppercase border-b border-dashed border-amber-600 bg-amber-50/50 outline-none"
+                    />
+                  ) : (
+                    signatoryName
+                  )}
                 </div>
                 <div className="text-[7.5pt] text-gray-600 font-bold uppercase">
                   Authorised Signatory
@@ -761,9 +926,9 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
       </div>
 
       {/* ============================================================== */}
-      {/* CONTINUATION ANNEXURE A4 SHEET(S) FOR LARGE INSTALLATIONS       */}
+      {/* PAGE 2+ ANNEXURE A4 SHEET(S): PANEL & INVERTER SERIAL NUMBERS   */}
       {/* ============================================================== */}
-      {equipmentPagination.continuationPages.map((chunk, pageIdx) => (
+      {annexurePages.map((chunk, pageIdx) => (
         <div
           key={`gst-serial-annexure-${pageIdx + 2}`}
           className="a4-preview-sheet mt-6 print:mt-0 p-6 sm:p-8 bg-white text-black font-sans relative overflow-hidden w-[210mm] min-h-[297mm] mx-auto shadow-lg flex flex-col justify-between"
@@ -775,20 +940,22 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                 GST INVOICE — SOLAR EQUIPMENT SERIAL NUMBER ANNEXURE
               </span>
               <span className="text-[8pt] font-mono font-bold text-black">
-                Page {pageIdx + 2} of {1 + equipmentPagination.continuationPages.length}
+                Page {pageIdx + 2} of {1 + annexurePages.length}
               </span>
             </div>
 
             {/* Reference Summary Header */}
             <div className="grid grid-cols-12 border-b-2 border-black bg-slate-50 text-[8pt]">
               <div className="col-span-6 p-2 border-r-2 border-black space-y-0.5">
-                <div className="font-black text-[#c2410c] uppercase">SRIMAAN SOLAR SOLUTIONS</div>
+                <div className="font-black text-[#c2410c] uppercase">{companyName}</div>
                 <div className="font-bold text-black">
                   Customer: <span className="uppercase">{customerName}</span>
                 </div>
-                <div className="font-mono font-bold text-black">
-                  USC / Consumer No.: {consumerNo}
-                </div>
+                {consumerNo && (
+                  <div className="font-mono font-bold text-black">
+                    USC / Consumer No.: {consumerNo}
+                  </div>
+                )}
               </div>
               <div className="col-span-6 p-2 space-y-0.5">
                 <div className="font-mono font-bold text-black">
@@ -803,11 +970,11 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
               </div>
             </div>
 
-            {/* Remaining Serial Numbers Grid */}
+            {/* Panel & Inverter Serial Numbers Grid */}
             <div className="flex-1 flex flex-col justify-start border-b-2 border-black">
               <div className="bg-slate-100 border-b border-black px-2.5 py-1 flex items-center justify-between text-[8pt] font-black uppercase tracking-wider text-black">
                 <span>
-                  SOLAR EQUIPMENT SERIAL NUMBER DETAILS (CONTINUED: S.NO. {chunk[0]?.sNo}–{chunk[chunk.length - 1]?.sNo})
+                  SOLAR PANEL &amp; INVERTER SERIAL NUMBERS (S.NO. {chunk[0]?.sNo}–{chunk[chunk.length - 1]?.sNo})
                 </span>
                 <span className="font-mono text-[7.5pt] font-bold normal-case">
                   Total Recorded: {panelSerials.length} Panel{panelSerials.length === 1 ? '' : 's'}{inverterSerial ? ' + 1 Inverter' : ''}
@@ -836,9 +1003,16 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
               <div className="text-gray-700 font-medium">
                 Certified true schedule of Solar PV Module &amp; Inverter serial numbers supplied against Invoice No. <strong className="font-mono text-black">{invoiceNo}</strong>.
               </div>
-              <div className="text-center pr-4">
-                <div className="font-extrabold text-black uppercase text-[8pt] mb-4">
-                  FOR : SRIMAAN SOLAR SOLUTIONS
+              <div className="text-center pr-4 flex flex-col items-center">
+                <div className="font-extrabold text-black uppercase text-[8pt]">
+                  FOR : {companyName}
+                </div>
+                <div className="h-20 w-20 my-0.5 flex items-center justify-center">
+                  <img
+                    src="/assets/srimaan_seal.png"
+                    alt="Srimaan Solar Seal"
+                    className="max-h-full max-w-full object-contain mix-blend-multiply opacity-95 rotate-[-5deg]"
+                  />
                 </div>
                 <div className="border-t border-black pt-0.5 font-bold text-black uppercase text-[8pt]">
                   {signatoryName} (Authorised Signatory)

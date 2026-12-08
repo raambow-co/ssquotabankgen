@@ -91,6 +91,11 @@ export function AppContent({ user, onLogout }) {
           company: {
             ...DEFAULT_COMPANY,
             ...(q.company || {}),
+            name: q.company?.name || q.company?.legalName || q.company?.tradeName || DEFAULT_COMPANY.name,
+            gstNo: q.company?.gstNo || q.company?.gstin || DEFAULT_COMPANY.gstNo,
+            panNo: q.company?.panNo || q.company?.pan || DEFAULT_COMPANY.panNo,
+            vendorRegNo: q.company?.vendorRegNo || q.company?.cin || DEFAULT_COMPANY.vendorRegNo,
+            officeAddress: q.company?.officeAddress || q.company?.address || DEFAULT_COMPANY.officeAddress,
             registeredOffice: "6-210 SRIRAMNAGAR BEHIND AUTONAGAR WARANGAL X ROAD, Edulapuram Muncipalty, Khammam district, Telangana State 507003",
             addressLine1: (q.company?.addressLine1 && q.company.addressLine1.includes('SRIRAMNAGAR')) 
               ? q.company.addressLine1 

@@ -342,20 +342,12 @@ export default function CustomerPage4Portfolio({ quotation, settings }) {
           {/* Srimaan Solar Official Signatory & Stamp */}
           <div className="p-2 bg-white border border-slate-200/90 rounded-xl relative overflow-hidden flex flex-col justify-between shadow-2xs">
             {/* Rubber Stamp Overlay */}
-            <div className="absolute right-2 top-0.5 pointer-events-none select-none opacity-85">
-              <div className="w-11 h-11 rounded-full border-2 border-[#060e24] p-0.5 flex items-center justify-center transform rotate-[-6deg]">
-                <div className="w-full h-full rounded-full border border-dashed border-amber-600 flex flex-col items-center justify-center p-0.5 text-center bg-amber-50/40">
-                  <span className="text-[2.8pt] font-black uppercase text-slate-950 tracking-wider">
-                    {auth.stampTop || "★ SRIMAAN SOLAR SOLUTIONS ★"}
-                  </span>
-                  <span className="text-[4pt] font-extrabold text-blue-900 my-0.2">
-                    {auth.stampCenter || "AUTHORIZED"}
-                  </span>
-                  <span className="text-[2.8pt] font-bold uppercase text-emerald-800 tracking-wider">
-                    {auth.stampBottom || "TECHNICAL EPC DIVISION"}
-                  </span>
-                </div>
-              </div>
+            <div className="absolute right-2 top-0.5 pointer-events-none select-none">
+              <img
+                src="/assets/srimaan_seal.png"
+                alt="Srimaan Solar Official Seal"
+                className="w-16 h-16 object-contain mix-blend-multiply opacity-90 rotate-[-6deg]"
+              />
             </div>
 
             <div>
