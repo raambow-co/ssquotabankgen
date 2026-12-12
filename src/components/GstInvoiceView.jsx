@@ -297,9 +297,9 @@ export const GstInvoiceView = ({ quotation, onUpdateInvoice, onUpdateDiscom }) =
                   Verify: {panelSerials.length}/{expectedPanelsCount} panels
                 </span>
               )}
-              {equipmentPagination.hasContinuation && (
+              {annexurePages.length > 0 && (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 font-bold border border-indigo-200">
-                  {1 + equipmentPagination.continuationPages.length} Pages A4
+                  {1 + annexurePages.length} Pages A4
                 </span>
               )}
             </div>

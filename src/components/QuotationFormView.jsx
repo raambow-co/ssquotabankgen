@@ -716,21 +716,25 @@ export const QuotationFormView = ({
       )}
 
       {extractionSummary && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-2.5 text-xs">
+        <div className="bg-gradient-to-br from-white to-slate-50/80 border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-extrabold text-slate-900">
-              <Sparkles size={15} className="text-amber-600" />
-              <span>Auto-Fill Extraction Summary</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+            <div className="flex flex-wrap items-center gap-2 font-extrabold text-slate-900">
+              <span className="p-1.5 rounded-lg bg-amber-100 text-amber-700">
+                <Sparkles size={14} />
+              </span>
+              <span className="text-sm">Auto-Fill Extraction Summary</span>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                 {extractionSummary.docsProcessed} doc(s) processed
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Auto-filled: {extractionSummary.fieldsAutoFilled}
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                ✓ Auto-filled: {extractionSummary.fieldsAutoFilled}
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                Verify: {extractionSummary.fieldsNeedingVerification}
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-300">
+              {extractionSummary.fieldsNeedingVerification > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  ⚠ Verify: {extractionSummary.fieldsNeedingVerification}
+                </span>
+              )}
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-200">
                 Bank Missing: {docReadiness.bank.missingFields.length} • DISCOM Missing: {docReadiness.discom.missingFields.length}
               </span>
             </div>
@@ -740,9 +744,9 @@ export const QuotationFormView = ({
                 <button
                   type="button"
                   onClick={() => jumpToField(extractionSummary.verifyPaths[0])}
-                  className="px-2.5 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-[11px] cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-[11px] transition cursor-pointer"
                 >
-                  View Verify Fields ({extractionSummary.verifyPaths.length})
+                  Review Verify Fields ({extractionSummary.verifyPaths.length})
                 </button>
               )}
               {(docReadiness.bank.missingFields.length > 0 || docReadiness.discom.missingFields.length > 0) && (
@@ -753,15 +757,15 @@ export const QuotationFormView = ({
                       (docReadiness.bank.missingFields[0] || docReadiness.discom.missingFields[0]).path
                     )
                   }
-                  className="px-2.5 py-1 rounded-md bg-orange-100 hover:bg-orange-200 text-orange-950 font-bold text-[11px] cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-orange-100 hover:bg-orange-200 text-orange-950 font-bold text-[11px] transition cursor-pointer"
                 >
-                  View Missing Fields
+                  Jump to Missing Field
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setExtractionSummary(null)}
-                className="text-[11px] font-semibold text-slate-500 hover:underline cursor-pointer"
+                className="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition cursor-pointer"
               >
                 Dismiss
               </button>
@@ -769,30 +773,37 @@ export const QuotationFormView = ({
           </div>
 
           {extractionSummary.failedDocs?.length > 0 && (
-            <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+            <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
               <strong>Could not process {extractionSummary.failedDocs.length} file(s):</strong>{' '}
               {extractionSummary.failedDocs.map((f) => `${f.name} (${f.error})`).join('; ')}
             </div>
           )}
 
           {extractionSummary.unmappedInfo?.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-2 border-t border-slate-200/80">
               {extractionSummary.unmappedInfo.map((info, idx) => (
-                <span
+                <div
                   key={`${info.key}-${idx}`}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-700"
+                  className="flex flex-col justify-between gap-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-700 shadow-2xs"
                 >
-                  <strong>{info.label}:</strong> {info.value}
-                  {info.key === 'aadhaarResidentialAddress' && !formData.customer.addressLine1 && (
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                      {info.label}
+                    </div>
+                    <div className="font-semibold text-slate-900 break-words mt-0.5">
+                      {info.value}
+                    </div>
+                  </div>
+                  {info.key === 'aadhaarResidentialAddress' && (
                     <button
                       type="button"
                       onClick={() => updateField('customer', 'addressLine1', info.value)}
-                      className="ml-1 px-1.5 py-0.2 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer"
+                      className="self-start mt-1 px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition cursor-pointer"
                     >
                       Use as Site Address
                     </button>
                   )}
-                </span>
+                </div>
               ))}
             </div>
           )}

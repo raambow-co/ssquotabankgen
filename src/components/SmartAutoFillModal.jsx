@@ -35,6 +35,7 @@ import { inspectPdfDocument, extractPdfDocument } from '../services/pdfService';
 import { preprocessImage, cleanupPreprocessResult, validateUploadFile } from '../utils/imagePreprocessor';
 import { directApplyAutofillToQuotation } from '../utils/autofillEngine';
 import { UPLOAD_SECTIONS, ALL_UPLOAD_SLOTS } from '../utils/uploadSlots';
+import { getGeminiConfig, extractDocumentsWithGemini } from '../services/geminiExtractService';
 
 const SLOT_ICONS = {
   electricity_bill: Zap,
@@ -407,9 +408,10 @@ export const SmartAutoFillModal = ({
    * -> Directly populate canonical Quotation & DISCOM fields -> Close workspace.
    */
   const runDirectExtraction = async (onlyFailedOrIdle = false) => {
-    if (isFileProtocol) {
+    const geminiConfig = getGeminiConfig();
+    if (isFileProtocol && !geminiConfig.isConfigured) {
       setModalError(
-        'Local OCR and PDF workers are unavailable when opening the standalone HTML file directly (file:// origin blocks Web Workers). Run via Vite, Vercel, or Firebase Hosting — or enter quotation fields manually.'
+        'Local OCR and PDF workers are unavailable when opening the standalone HTML file directly (file:// origin blocks Web Workers). Configure a Gemini API Key in Settings → Gemini AI OCR, or run via Vite / Firebase Hosting.'
       );
       return;
     }
@@ -471,6 +473,85 @@ export const SmartAutoFillModal = ({
     abortRef.current = false;
     setIsProcessing(true);
     setModalError('');
+
+    // Fast Path: Batched Gemini AI Extraction (1 API call for all uploaded documents)
+    if (geminiConfig.isConfigured) {
+      try {
+        setOverallProgress({
+          current: 1,
+          total: 1,
+          activeLabel: `Gemini AI extracting ${tasks.length} document(s) in 1 batch...`
+        });
+        for (const { slot, item } of tasks) {
+          updateItemState(slot.slotId, item.id, {
+            status: 'extracting',
+            progressPercent: 50,
+            error: '',
+            pageStatusText: 'Reading via Gemini AI...'
+          });
+        }
+
+        const slotEntriesMap = new Map();
+        for (const { slot, item } of tasks) {
+          const catKey = slot.parserCategoryId;
+          if (!slotEntriesMap.has(catKey)) {
+            slotEntriesMap.set(catKey, {
+              slot: { ...slot, categoryId: catKey },
+              items: []
+            });
+          }
+          slotEntriesMap.get(catKey).items.push(item);
+        }
+
+        const { parsedByCategory } = await extractDocumentsWithGemini(
+          Array.from(slotEntriesMap.values()),
+          { apiKey: geminiConfig.apiKey, model: geminiConfig.model }
+        );
+
+        for (const { slot, item } of tasks) {
+          updateItemState(slot.slotId, item.id, {
+            status: 'success',
+            progressPercent: 100,
+            error: '',
+            pageStatusText: 'Extracted via Gemini AI'
+          });
+        }
+
+        if (installPhotos.length > 0 && onUpdateSessionPhotos) {
+          onUpdateSessionPhotos(installPhotos);
+        }
+
+        const { updatedQuotation, summary } = directApplyAutofillToQuotation(
+          currentQuotation,
+          parsedByCategory,
+          {
+            docsProcessedCount: tasks.length + installPhotos.length,
+            failedDocs: [],
+            installationPhotos: installPhotos
+          }
+        );
+
+        setIsProcessing(false);
+        onExtractionComplete({ updatedQuotation, summary });
+        onClose();
+        return;
+      } catch (geminiErr) {
+        if (isFileProtocol) {
+          for (const { slot, item } of tasks) {
+            updateItemState(slot.slotId, item.id, {
+              status: 'failed',
+              progressPercent: 0,
+              error: geminiErr?.message || 'Gemini extraction failed.'
+            });
+          }
+          setIsProcessing(false);
+          setModalError(`Gemini AI error: ${geminiErr?.message || 'Extraction failed.'}`);
+          return;
+        }
+        // Automatic fallback to local PDF.js + Tesseract OCR
+        setModalError(`Gemini AI unavailable (${geminiErr?.message || 'fallback'}), running local OCR...`);
+      }
+    }
 
     const parsedPerCat = {};
     const failedDocs = [];
@@ -595,6 +676,15 @@ export const SmartAutoFillModal = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <span className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              getGeminiConfig().isConfigured
+                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                : 'bg-white/10 text-slate-300 border-white/15'
+            }`}>
+              <Sparkles size={12} className="text-amber-300" />
+              <span>{getGeminiConfig().isConfigured ? 'Gemini AI (1-Call Batch)' : 'Local OCR (No API Key)'}</span>
+            </span>
+
             <div className="hidden md:flex items-center gap-2 bg-white/10 border border-white/15 rounded-lg px-2.5 py-1.5">
               <label className="text-[11px] font-semibold text-slate-200">OCR Script:</label>
               <select

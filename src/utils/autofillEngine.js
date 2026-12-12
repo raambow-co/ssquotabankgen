@@ -476,12 +476,8 @@ function normalizeComparison(val) {
 }
 
 function isDraftAutoPlaceholder(key, existingValue, quotation) {
-  const isBlankCustomerDraft =
-    (!quotation?.status || quotation.status === 'Draft') &&
-    !String(quotation?.customer?.name || '').trim() &&
-    !String(quotation?.customer?.addressLine1 || '').trim();
-
-  if (!isBlankCustomerDraft) return false;
+  const isDraft = !quotation?.status || quotation.status === 'Draft';
+  if (!isDraft) return false;
   if (key === 'connectedLoad' && String(existingValue).trim() === '0') return true;
   if (key === 'uscNumber' && /^TSNPDCL-\d{7}$/.test(String(existingValue).trim())) return true;
   if (key === 'state' && existingValue === 'TELANGANA') return true;

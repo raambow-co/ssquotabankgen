@@ -28,10 +28,16 @@ import {
   Cloud,
   Database,
   Server,
-  RefreshCw
+  RefreshCw,
+  KeyRound,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { DEFAULT_COMPANY, DEFAULT_BANK, DEFAULT_BANK2 } from '../data/defaultData';
 import { srimaanCustomerSettings } from '../utils/quotationAdapter';
+import { GEMINI_MODELS, getGeminiConfig, saveGeminiConfig, testGeminiApiKey } from '../services/geminiExtractService';
 
 export const SettingsModal = ({ 
   isOpen, 
@@ -45,7 +51,11 @@ export const SettingsModal = ({
   isCloudSyncing = false,
   onSyncAllToCloud
 }) => {
-  const [activeTab, setActiveTab] = useState('company'); // 'company' | 'qr' | 'cover' | 'technical' | 'pricing' | 'warranties' | 'portfolio'
+  const [activeTab, setActiveTab] = useState('company'); // 'company' | 'cloud' | 'ai' | 'qr' | 'cover' | 'technical' | 'pricing' | 'warranties' | 'portfolio'
+  const [geminiKey, setGeminiKey] = useState(() => getGeminiConfig().apiKey);
+  const [geminiModel, setGeminiModel] = useState(() => getGeminiConfig().model);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [geminiTestState, setGeminiTestState] = useState({ status: null, message: '' });
   const [showSavedToast, setShowSavedToast] = useState(false);
 
   // Load master settings with fallback to Srimaan Solar benchmark defaults
@@ -560,6 +570,7 @@ export const SettingsModal = ({
 
   // Save all settings to localStorage and trigger callback
   const handleSaveAll = () => {
+    saveGeminiConfig({ apiKey: geminiKey, model: geminiModel });
     try {
       localStorage.setItem('srimaan_master_settings', JSON.stringify(settings));
       if (settings.company) {
@@ -606,6 +617,7 @@ export const SettingsModal = ({
   const tabs = [
     { id: 'company', label: 'Company & Statutory', icon: Building2 },
     { id: 'cloud', label: 'Firebase Cloud DB', icon: Database },
+    { id: 'ai', label: 'Gemini AI OCR', icon: Sparkles },
     { id: 'qr', label: 'QR Portals & Connect', icon: QrCode },
     { id: 'cover', label: 'Cover Page & Hero', icon: FileText },
     { id: 'technical', label: 'Technical & Hardware', icon: Cpu },
@@ -1064,6 +1076,125 @@ export const SettingsModal = ({
                     <RefreshCw size={14} className={isCloudSyncing ? 'animate-spin' : ''} />
                     <span>{isCloudSyncing ? 'Syncing to Cloud...' : 'Force Sync All to Cloud'}</span>
                   </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------ */}
+          {/* TAB 1B: GEMINI AI OCR CONFIGURATION                          */}
+          {/* ------------------------------------------------------------ */}
+          {activeTab === 'ai' && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <Sparkles size={16} className="text-amber-600" />
+                      <span>Gemini AI Document Extraction</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Batches all uploaded bills, Aadhaar/PAN, DCR serials &amp; inverter photos into 1 Gemini request per quotation. Falls back to local OCR automatically if offline or quota-limited.
+                    </p>
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 border ${
+                    geminiKey.trim()
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                  }`}>
+                    <span className={`w-2 h-2 rounded-full ${geminiKey.trim() ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
+                    <span>{geminiKey.trim() ? 'Gemini AI Configured' : 'Using Local OCR Only'}</span>
+                  </span>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block font-bold text-slate-700 text-[11px] mb-1">
+                      Gemini API Key (Saved locally in this browser only — never pushed to cloud/git)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type={showGeminiKey ? 'text' : 'password'}
+                          value={geminiKey}
+                          onChange={(e) => {
+                            setGeminiKey(e.target.value);
+                            setGeminiTestState({ status: null, message: '' });
+                          }}
+                          placeholder="Paste your Gemini API key (AIza... or AQ...)"
+                          className="w-full pl-9 pr-10 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:bg-white outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowGeminiKey(!showGeminiKey)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                          title={showGeminiKey ? 'Hide key' : 'Show key'}
+                        >
+                          {showGeminiKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={geminiTestState.status === 'testing'}
+                        onClick={async () => {
+                          setGeminiTestState({ status: 'testing', message: 'Verifying key...' });
+                          saveGeminiConfig({ apiKey: geminiKey, model: geminiModel });
+                          const res = await testGeminiApiKey(geminiKey);
+                          if (res.ok) {
+                            setGeminiTestState({ status: 'ok', message: 'Key verified & saved! Gemini AI Auto-Fill is ready.' });
+                          } else {
+                            setGeminiTestState({ status: 'error', message: res.error || 'Verification failed.' });
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-[#0b132b] hover:bg-slate-800 text-white font-bold text-xs transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                      >
+                        {geminiTestState.status === 'testing' ? 'Testing...' : 'Verify & Save Key'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {geminiTestState.status === 'ok' && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                      <CheckCircle2 size={15} className="shrink-0" />
+                      <span>{geminiTestState.message}</span>
+                    </div>
+                  )}
+                  {geminiTestState.status === 'error' && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 font-semibold">
+                      <AlertCircle size={15} className="shrink-0" />
+                      <span>{geminiTestState.message}</span>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block font-bold text-slate-700 text-[11px] mb-1">
+                      Gemini Model
+                    </label>
+                    <select
+                      value={geminiModel}
+                      onChange={(e) => {
+                        setGeminiModel(e.target.value);
+                        saveGeminiConfig({ apiKey: geminiKey, model: e.target.value });
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-semibold text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:bg-white outline-none"
+                    >
+                      {GEMINI_MODELS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg text-[11px] text-amber-950 space-y-1">
+                    <p className="font-bold">How to get a free Gemini API key:</p>
+                    <p>
+                      1. Open <strong>aistudio.google.com/apikey</strong> signed in with your Google account.<br />
+                      2. Click <strong>Create API key</strong>, copy the <code className="font-mono bg-white px-1 rounded">AIza...</code> key, and paste it above.<br />
+                      3. Click <strong>Verify &amp; Save Key</strong> — all documents for a quotation are batched into 1 request to maximize your free daily quota.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
