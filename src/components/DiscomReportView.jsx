@@ -17,17 +17,24 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
   const initialDiscom = quotation?.discom || {};
 
   const capacity = Number(system.capacityKw || 3);
-  const defaultPanelWattage = system.panelWattage || 600;
-  const panelsCount = Number(system.panelsCount || Math.max(1, Math.round((capacity * 1000) / defaultPanelWattage)));
-  const totalKwp = ((panelsCount * defaultPanelWattage) / 1000).toFixed(2);
-  const cost = Number(pricing.bankCost !== undefined ? pricing.bankCost : (pricing.totalCost || pricing.customerCost || 0));
+  const recordedSerials = Array.isArray(initialDiscom.moduleSerials)
+    ? initialDiscom.moduleSerials.filter((s) => String(s || '').trim() !== '')
+    : [];
+  const parsedDiscomWattage = parseFloat(String(initialDiscom.moduleWattage || '').replace(/[^\d.]/g, ''));
+  const defaultPanelWattage = Number(system.panelWattage) || (Number.isFinite(parsedDiscomWattage) && parsedDiscomWattage > 0 ? parsedDiscomWattage : 600);
+  const panelsCount = recordedSerials.length > 0
+    ? recordedSerials.length
+    : Number(system.panelsCount || Math.max(1, Math.round((capacity * 1000) / defaultPanelWattage)));
+  const exactKwp = Number(((panelsCount * defaultPanelWattage) / 1000).toFixed(3));
+  const totalKwp = String(exactKwp);
+  const cost = Number(pricing.bankCost !== undefined ? pricing.bankCost : (pricing.totalCost || 0));
 
   const getInitialState = (initialDiscom = quotation?.discom || {}) => {
     return {
       ...(initialDiscom._manualOverrides ? { _manualOverrides: { ...initialDiscom._manualOverrides } } : {}),
       // 1. REAL APPLICANT & QUOTATION PARTICULARS
       regNo: initialDiscom.regNo || '',
-      regDate: initialDiscom.regDate || quotation?.date || '',
+      regDate: initialDiscom.regDate || '',
       applicantName: resolveSyncedCustomerField(initialDiscom, 'applicantName', customer.name || '', ''),
       uscNo: resolveSyncedCustomerField(initialDiscom, 'uscNo', customer.consumerNo || '', ''),
       category: initialDiscom.category || (isDomesticCategory(customer.category) ? 'LT-I Domestic' : (String(customer.category).toLowerCase().includes('indus') ? 'LT-III Industrial' : 'LT-II Commercial')),
@@ -49,8 +56,8 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
       
       // 2. REAL PART B STATUTORY & SYSTEM CAPACITIES
       projectModel: 'CAPEX',
-      commDate: initialDiscom.commDate || quotation?.date || '',
-      totalCost: initialDiscom.totalCost !== undefined ? initialDiscom.totalCost : cost,
+      commDate: initialDiscom.commDate || '',
+      totalCost: initialDiscom._manualOverrides?.totalCost && initialDiscom.totalCost !== undefined ? initialDiscom.totalCost : cost,
       installationType: 'ROOFTOP ONLY',
       capacityRooftop: `${totalKwp} kWp`,
       capacityGround: '0 kWp',
@@ -130,7 +137,15 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
     customer.district,
     customer.state,
     customer.pinCode,
-    customer.category
+    customer.category,
+    system.capacityKw,
+    system.panelWattage,
+    system.panelsCount,
+    initialDiscom.regDate,
+    initialDiscom.moduleWattage,
+    initialDiscom.inverterSerial,
+    initialDiscom.latitude,
+    initialDiscom.longitude
   ]);
 
   const handleChange = (field, value) => {
@@ -1278,23 +1293,6 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
                   </td>
                   <td className="border border-black p-1 px-2 font-bold font-mono text-center align-middle">
                     {protectiveSystem}
-                  </td>
-                </tr>
-
-                {/* Row 42: Section F */}
-                <tr>
-                  <td className="border border-black p-1 text-center font-bold text-[9.5pt]">F</td>
-                  <td className="border border-black p-1 px-2 font-normal">
-                    CEIG Approval&nbsp;&nbsp;Ref&nbsp;&nbsp;Number&nbsp;&nbsp;(Rooftop Solar PV System having the capacity in excess of 75&nbsp;&nbsp;kW)
-                  </td>
-                  <td className="border border-black p-1 px-2 font-mono text-center align-middle">
-                    <input
-                      type="text"
-                      value={ceigApproval}
-                      placeholder="CEIG Ref No (if applicable)"
-                      onChange={(e) => handleChange('ceigApproval', e.target.value)}
-                      className="w-full text-center bg-transparent border-0 outline-none text-black placeholder:text-gray-400 placeholder:italic print:placeholder:text-transparent"
-                    />
                   </td>
                 </tr>
 

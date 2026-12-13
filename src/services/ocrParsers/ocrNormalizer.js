@@ -89,6 +89,7 @@ export function scrubSensitiveIds(text = '') {
  */
 export function normalizeCustomerName(raw = '') {
   let cleaned = cleanWhitespace(raw)
+    .replace(/^(?:(?:Full\s+)?Name\s*(?:of\s+(?:the\s+)?(?:Applicant|Consumer|Customer|Owner))?|(?:of\s+)?(?:Applicant|Consumer|Customer)|Applicant\s+Name|Consumer\s+Name)\s*[:\-]?\s*/i, '')
     .replace(/^(?:Shri|Smt|Mr\.?|Mrs\.?|Ms\.?|Sri|Kum\.?|Dr\.?|M\/s\.?)\s+/i, '')
     .replace(/\s*(?:S\/O|D\/O|W\/O|C\/O)\b.*$/i, '')
     .replace(/[^A-Za-z.\s']/g, ' ')

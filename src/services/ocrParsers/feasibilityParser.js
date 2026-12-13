@@ -66,6 +66,10 @@ export function extractCommonFeasibility(rawText = '', ocrConfidence = 0, catego
   ]);
   const approvalDate = dateRaw ? normalizeDate(dateRaw) : '';
 
+  const phoneMatch = fullText.match(/(?:MOBILE|PHONE|MOB\.?|CONTACT|TEL\.?)\s*(?:NO\.?|NUMBER)?\s*[:=\-]?\s*(?:\+?91[\s-]?)?([6-9]\d{9})\b/i)
+    || fullText.match(/\b(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
+  const phone = phoneMatch ? phoneMatch[1] : '';
+
   let feasibilityStatus = matchFirst(lines, [
     /(?:FEASIBILITY\s*STATUS|APPLICATION\s*STATUS|STATUS)\s*[:=\-]?\s*([A-Za-z\s\-\/]{3,30})/i
   ]);
@@ -114,6 +118,13 @@ export function extractCommonFeasibility(rawText = '', ocrConfidence = 0, catego
       value: approvalDate,
       confidence: ocrConfidence,
       validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(approvalDate, 6, 'Approval date'))
+    };
+  }
+  if (phone) {
+    fields.phone = {
+      value: phone,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(phone, 10, 'Phone number'))
     };
   }
   if (feasibilityStatus) {

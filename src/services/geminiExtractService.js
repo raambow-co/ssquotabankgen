@@ -5,7 +5,18 @@
  * Falls back cleanly to local PDF.js + Tesseract OCR if no key is set, offline, or quota-limited.
  */
 
-import { cleanWhitespace } from './ocrParsers/ocrNormalizer.js';
+import {
+  cleanWhitespace,
+  normalizeCustomerName,
+  normalizeDistrict,
+  normalizeState,
+  normalizePinCode,
+  normalizeConnectedLoad,
+  normalizePhase,
+  normalizeCategory,
+  normalizeDate
+} from './ocrParsers/ocrNormalizer.js';
+import { TELANGANA_DISTRICTS, ANDHRA_DISTRICTS } from '../data/defaultData.js';
 import { dedupePanelSerials } from './ocrParsers/dcrParser.js';
 import { extractExifGeoMetadata } from './ocrParsers/geoTagParser.js';
 
@@ -105,6 +116,54 @@ function sanitizeCategoryPayload(catId, rawObj = {}) {
     out.duplicateSerials = duplicateSerials;
   }
 
+  if (out.customerName) {
+    out.customerName = normalizeCustomerName(out.customerName);
+    if (!out.customerName) delete out.customerName;
+  }
+  if (out.installationAddress) {
+    out.installationAddress = out.installationAddress.replace(/^[\s.,:\-]+/, '').trim();
+  }
+  if (out.residentialAddress) {
+    out.residentialAddress = out.residentialAddress.replace(/^[\s.,:\-]+/, '').trim();
+  }
+  const addrText = out.installationAddress || out.residentialAddress || '';
+  if (out.district) {
+    out.district = normalizeDistrict(out.district) || out.district;
+  } else if (addrText && (catId === 'electricity_bill' || catId === 'aadhaar')) {
+    const lowerAddr = addrText.toLowerCase();
+    const matchedDist = [...TELANGANA_DISTRICTS, ...ANDHRA_DISTRICTS].find((d) =>
+      lowerAddr.includes(d.toLowerCase())
+    );
+    if (matchedDist) out.district = matchedDist;
+  }
+  if (out.state) {
+    out.state = normalizeState(out.state) || out.state;
+  } else if (out.district && TELANGANA_DISTRICTS.includes(out.district)) {
+    out.state = 'TELANGANA';
+  }
+  if (out.pinCode) {
+    out.pinCode = normalizePinCode(out.pinCode) || out.pinCode;
+  } else if (addrText) {
+    const pinFromAddr = normalizePinCode(addrText);
+    if (pinFromAddr) out.pinCode = pinFromAddr;
+  }
+  if (out.connectedLoad) {
+    out.connectedLoad = normalizeConnectedLoad(out.connectedLoad) || out.connectedLoad;
+  }
+  if (out.phase) {
+    out.phase = normalizePhase(out.phase) || out.phase;
+  }
+  if (out.category) {
+    out.category = normalizeCategory(out.category) || out.category;
+  }
+  if (out.approvalDate) {
+    out.approvalDate = normalizeDate(out.approvalDate) || out.approvalDate;
+  }
+  if (out.phone) {
+    const digits = String(out.phone).replace(/[^\d]/g, '');
+    out.phone = digits.length >= 10 ? digits.slice(-10) : out.phone;
+  }
+
   // Strict PII protection: never retain Aadhaar UID/DOB or PAN number
   if (catId === 'aadhaar') {
     delete out.aadhaarNumber;
@@ -144,7 +203,8 @@ const EXTRACTION_SCHEMA = {
         category: { type: 'STRING' },
         existingMeterNumber: { type: 'STRING' },
         poleNumber: { type: 'STRING' },
-        distributionSection: { type: 'STRING' }
+        distributionSection: { type: 'STRING' },
+        phone: { type: 'STRING' }
       }
     },
     aadhaar: {
@@ -172,7 +232,8 @@ const EXTRACTION_SCHEMA = {
         approvalDate: { type: 'STRING' },
         approvedCapacity: { type: 'STRING' },
         feasibilityStatus: { type: 'STRING' },
-        distributionSection: { type: 'STRING' }
+        distributionSection: { type: 'STRING' },
+        phone: { type: 'STRING' }
       }
     },
     feasibility_report: {
@@ -186,7 +247,8 @@ const EXTRACTION_SCHEMA = {
         feasibilityStatus: { type: 'STRING' },
         distributionSection: { type: 'STRING' },
         poleNumber: { type: 'STRING' },
-        dtrDetails: { type: 'STRING' }
+        dtrDetails: { type: 'STRING' },
+        phone: { type: 'STRING' }
       }
     },
     dcr_numbers: {
@@ -196,6 +258,7 @@ const EXTRACTION_SCHEMA = {
         moduleWattage: { type: 'STRING' },
         moduleModel: { type: 'STRING' },
         dcrReferenceNo: { type: 'STRING' },
+        plantCapacity: { type: 'STRING' },
         panelSerials: {
           type: 'ARRAY',
           items: { type: 'STRING' }
@@ -241,7 +304,8 @@ Extract ONLY fields clearly visible in the uploaded files for each matching cate
 Rules:
 - For electricity_bill: distinguish USC No (Unique Service Number, e.g. 9-12 digits or TSNPDCL-...) from SC No. Normalize phase as "Single Phase (1-Phase 230V)" or "Three Phase (3-Phase 415V)" if clear, and category as "Domestic Category" or "Commercial Category" if clear. connectedLoad should be numeric kW (e.g. "3" or "5").
 - For aadhaar & pan: NEVER output Aadhaar 12-digit UID, DOB, or 10-character PAN number. Extract only customerName and (for aadhaar) residentialAddress, district, state, pinCode.
-- For dcr_numbers: extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[], plus moduleManufacturer, moduleWattage (numeric e.g. "545" or "600"), moduleModel, dcrReferenceNo.
+- For feasibility & feasibility_report: extract customerName, uscNumber, applicationNo, approvalDate (Registration / Feasibility Date), approvedCapacity, feasibilityStatus, distributionSection, phone (10-digit mobile/phone number if visible).
+- For dcr_numbers: extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[], plus moduleManufacturer, moduleWattage (numeric e.g. "545" or "600"), moduleModel, dcrReferenceNo, plantCapacity (if stated on DCR certificate).
 - For inverter_number: extract inverterMake, serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
 - For geo_tagged_photo: extract latitude, longitude, geoDate, geoTime from printed watermark if present.
 - Leave any category or field empty/omitted if no document was provided for that category or the value is not clearly readable.`;

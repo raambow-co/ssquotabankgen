@@ -29,6 +29,7 @@ export const ALLOWED_TARGET_PATHS = new Set([
   'customer.district',
   'customer.state',
   'customer.pinCode',
+  'customer.phone',
   'customer.consumerNo',
   'customer.connectedLoad',
   'customer.phase',
@@ -114,6 +115,18 @@ const FIELD_SPECS = [
       { categoryId: 'aadhaar', fieldKey: 'pinCode' }
     ],
     getExisting: (q) => q?.customer?.pinCode || ''
+  },
+  {
+    key: 'phone',
+    group: 'customer',
+    label: 'Mobile / Phone Number',
+    targetPath: 'customer.phone',
+    sources: [
+      { categoryId: 'feasibility', fieldKey: 'phone' },
+      { categoryId: 'feasibility_report', fieldKey: 'phone' },
+      { categoryId: 'electricity_bill', fieldKey: 'phone' }
+    ],
+    getExisting: (q) => q?.customer?.phone || ''
   },
 
   // Group 2: Electricity connection details
