@@ -367,7 +367,7 @@ Category-specific rules:
 - feasibility & feasibility_report:
   - customerName (clean name without "Name of Applicant"), uscNumber, applicationNo, approvalDate (Registration / Feasibility / Approval Date in DD-MM-YYYY), approvedCapacity, feasibilityStatus, distributionSection, phone (10-digit mobile/phone number), poleNumber, dtrDetails.
 - dcr_numbers:
-  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[] (extract ONLY the serial code itself, e.g. from "MI2610243C5956 (635 Wp)" extract "MI2610243C5956" without "(635 Wp)"), plus moduleManufacturer, moduleWattage (numeric watts e.g. "545", "600", or "635"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
+  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[] (extract ONLY the serial code itself, e.g. from "MI2610243C5956 (635 Wp)" extract "MI2610243C5956" without "(635 Wp)"), plus moduleManufacturer (the actual solar cell/panel manufacturer such as Mundra Solar / Adani / Waaree, not the EPC vendor logo), moduleWattage (numeric watts e.g. "545", "600", or "635"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
 - inverter_number:
   - Extract inverterMake (brand + model), serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
 - net_meter:
@@ -471,11 +471,24 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
     modelUsed = tryModel;
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tryModel)}:generateContent?key=${encodeURIComponent(key)}`;
 
+    const modelController = new AbortController();
+    const timeoutId = setTimeout(() => modelController.abort('MODEL_TIMEOUT'), 25000);
+    const onParentAbort = () => modelController.abort('PARENT_ABORT');
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timeoutId);
+        const err = new Error('Extraction aborted.');
+        err.code = 'ABORTED';
+        throw err;
+      }
+      signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+
     try {
       res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal,
+        signal: modelController.signal,
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
           generationConfig: {
@@ -486,14 +499,25 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
         })
       });
     } catch (networkErr) {
-      const err = new Error(networkErr?.message || 'Network error calling Gemini API.');
-      err.code = networkErr?.name === 'AbortError' ? 'ABORTED' : 'NETWORK_ERROR';
-      throw err;
+      clearTimeout(timeoutId);
+      if (signal) signal.removeEventListener('abort', onParentAbort);
+      if (signal?.aborted) {
+        const err = new Error('Extraction cancelled.');
+        err.code = 'ABORTED';
+        throw err;
+      }
+      // On per-model timeout or transient network error, try next fallback model
+      lastErrorBody = { error: { message: networkErr?.message || 'Request timed out' } };
+      res = null;
+      continue;
     }
+
+    clearTimeout(timeoutId);
+    if (signal) signal.removeEventListener('abort', onParentAbort);
 
     if (res.ok) break;
     lastErrorBody = await res.json().catch(() => ({}));
-    if (res.status !== 404 && res.status !== 429) break;
+    if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
   }
 
   if (!res || !res.ok) {
