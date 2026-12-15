@@ -17,7 +17,7 @@ import {
 
 const KNOWN_PANEL_BRANDS = [
   { regex: /\bWAAREE\b/i, name: 'Waaree Energies' },
-  { regex: /\bADANI\b/i, name: 'Adani Solar (Mundra)' },
+  { regex: /\b(?:ADANI|MUNDRA\s+SOLAR)\b/i, name: 'Adani Solar (Mundra)' },
   { regex: /\b(?:TATA\s*POWER\s*SOLAR|TP\s*SOLAR)\b/i, name: 'Tata Power Solar / TP Solar' },
   { regex: /\bVIKRAM\b/i, name: 'Vikram Solar' },
   { regex: /\bPREMIER\b/i, name: 'Premier Energies' },
@@ -57,11 +57,11 @@ function extractSerialCandidatesFromText(lines, fullText) {
 
   // 2. Barcode-style standalone alphanumeric lines (e.g., "WE 2026 0045182" or "WSM600-20260012")
   for (const line of lines) {
-    if (/(?:DCR|MODEL|WATT|WP|KW|VOLT|DATE|CERT|PO\s*NO)/i.test(line)) continue;
-    const rawTrimmed = cleanWhitespace(line);
+    const cleanedLine = cleanWhitespace(line.replace(/\(\s*\d{2,4}\s*Wp?\s*\)/gi, ''));
+    if (/(?:DCR|MODEL|VOLT|DATE|CERT|PO\s*NO|PRINTED|HTTPS?:)/i.test(cleanedLine)) continue;
     // Match tokens separated by spaces where total digits >= 5 (typical PV module barcode text)
-    if (/^[A-Z0-9\-\/ ]{8,34}$/i.test(rawTrimmed)) {
-      const collapsed = normalizeSerialToken(rawTrimmed);
+    if (/^[A-Z0-9\-\/ ]{8,34}$/i.test(cleanedLine)) {
+      const collapsed = normalizeSerialToken(cleanedLine);
       const digitCount = (collapsed.match(/\d/g) || []).length;
       if (collapsed.length >= 8 && collapsed.length <= 28 && digitCount >= 5 && !NON_SERIAL_TOKENS.has(collapsed)) {
         found.push(collapsed);
@@ -71,8 +71,9 @@ function extractSerialCandidatesFromText(lines, fullText) {
 
   // 3. Inline alphanumeric serial patterns across each line (never matching across newlines or ref headers)
   for (const line of lines) {
-    if (/(?:DCR\s*REF|CERT(?:IFICATE)?\s*NO|MODEL|WATT|WP|KW|VOLT|DATE|PO\s*NO)/i.test(line)) continue;
-    const inlineMatches = line.matchAll(/\b([A-Z]{1,6}[- ]?\d{4,}[A-Z0-9\- ]{0,12})\b/g);
+    const cleanedLine = cleanWhitespace(line.replace(/\(\s*\d{2,4}\s*Wp?\s*\)/gi, ''));
+    if (/(?:DCR\s*REF|CERT(?:IFICATE)?\s*NO|MODEL|VOLT|DATE|PO\s*NO|PRINTED|HTTPS?:)/i.test(cleanedLine)) continue;
+    const inlineMatches = cleanedLine.matchAll(/\b([A-Z]{1,6}[- ]?\d{4,}[A-Z0-9\- ]{0,12})\b/g);
     for (const m of inlineMatches) {
       const collapsed = normalizeSerialToken(m[1]);
       const digitCount = (collapsed.match(/\d/g) || []).length;
@@ -91,7 +92,8 @@ export function dedupePanelSerials(allSerials = []) {
   const seen = new Set();
 
   for (const raw of allSerials) {
-    const token = normalizeSerialToken(raw);
+    const stripped = String(raw || '').replace(/\s*\(\s*\d{2,4}\s*Wp?\s*\)/gi, '').trim();
+    const token = normalizeSerialToken(stripped);
     if (!token) continue;
     if (seen.has(token)) {
       if (!duplicateSerials.includes(token)) {

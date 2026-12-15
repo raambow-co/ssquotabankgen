@@ -363,7 +363,7 @@ Category-specific rules:
 - feasibility & feasibility_report:
   - customerName (clean name without "Name of Applicant"), uscNumber, applicationNo, approvalDate (Registration / Feasibility / Approval Date in DD-MM-YYYY), approvedCapacity, feasibilityStatus, distributionSection, phone (10-digit mobile/phone number), poleNumber, dtrDetails.
 - dcr_numbers:
-  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[], plus moduleManufacturer, moduleWattage (numeric watts e.g. "545" or "600"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
+  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[] (extract ONLY the serial code itself, e.g. from "MI2610243C5956 (635 Wp)" extract "MI2610243C5956" without "(635 Wp)"), plus moduleManufacturer, moduleWattage (numeric watts e.g. "545", "600", or "635"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
 - inverter_number:
   - Extract inverterMake (brand + model), serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
 - net_meter:
