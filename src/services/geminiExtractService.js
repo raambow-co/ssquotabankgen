@@ -27,11 +27,15 @@ const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
 export const GEMINI_MODELS = Object.freeze([
   {
     id: 'gemini-3.5-flash',
-    label: 'Gemini 3.5 Flash (Recommended — Best Accuracy)'
+    label: 'Gemini 3.5 Flash (Recommended — Best Free-Tier Accuracy)'
   },
   {
     id: 'gemini-3.5-flash-lite',
     label: 'Gemini 3.5 Flash-Lite (Higher Free Daily Quota)'
+  },
+  {
+    id: 'gemini-pro-latest',
+    label: 'Gemini Pro Latest (Max Accuracy — Requires Billing/Paid Tier)'
   },
   {
     id: 'gemini-flash-latest',
@@ -86,7 +90,7 @@ function fileToBase64(file) {
   });
 }
 
-function compressImageForGemini(file, maxDimension = 1600, quality = 0.85) {
+function compressImageForGemini(file, maxDimension = 2200, quality = 0.92) {
   return new Promise((resolve) => {
     if (typeof document === 'undefined' || typeof Image === 'undefined') {
       resolve(null);
@@ -489,7 +493,7 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
 
     if (res.ok) break;
     lastErrorBody = await res.json().catch(() => ({}));
-    if (res.status !== 404) break;
+    if (res.status !== 404 && res.status !== 429) break;
   }
 
   if (!res || !res.ok) {
