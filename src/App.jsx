@@ -22,6 +22,7 @@ import {
 import { generateRefNo, generateMasterRefNo, formatDateToPDFStyle, calculateSubsidy, calculateEnergyMetrics, calculateArea, calculatePayback } from './utils/calculations';
 import { syncMasterCustomerToSubDocuments } from './utils/customerSync';
 import { terminateOcrWorker } from './services/ocrService';
+import { saveGeminiConfig } from './services/geminiExtractService';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { 
   saveQuotationToCloud, 
@@ -233,6 +234,12 @@ export function AppContent({ user, onLogout }) {
           }
           if (cloudSettings.masterSettings) {
             try { localStorage.setItem('srimaan_master_settings', JSON.stringify(cloudSettings.masterSettings)); } catch {}
+            if (cloudSettings.masterSettings?.ai?.geminiApiKey) {
+              saveGeminiConfig({
+                apiKey: cloudSettings.masterSettings.ai.geminiApiKey,
+                model: cloudSettings.masterSettings.ai.geminiModel
+              });
+            }
           }
           setCloudStatus('connected');
           setLastSyncedAt(new Date());

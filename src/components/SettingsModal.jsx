@@ -571,8 +571,15 @@ export const SettingsModal = ({
   // Save all settings to localStorage and trigger callback
   const handleSaveAll = () => {
     saveGeminiConfig({ apiKey: geminiKey, model: geminiModel });
+    const masterPayload = {
+      ...settings,
+      ai: {
+        geminiApiKey: String(geminiKey || '').trim(),
+        geminiModel
+      }
+    };
     try {
-      localStorage.setItem('srimaan_master_settings', JSON.stringify(settings));
+      localStorage.setItem('srimaan_master_settings', JSON.stringify(masterPayload));
       if (settings.company) {
         localStorage.setItem('srimaan_company_settings', JSON.stringify(settings.company));
       }
@@ -595,7 +602,7 @@ export const SettingsModal = ({
         bank: settings.bank,
         bank2: settings.bank2,
         authorization: settings.authorization,
-        masterSettings: settings
+        masterSettings: masterPayload
       });
     }
 

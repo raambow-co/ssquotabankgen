@@ -532,7 +532,10 @@ export const SmartAutoFillModal = ({
         );
 
         setIsProcessing(false);
-        onExtractionComplete({ updatedQuotation, summary });
+        onExtractionComplete({
+          updatedQuotation,
+          summary: { ...summary, extractionEngine: 'gemini-ai' }
+        });
         onClose();
         return;
       } catch (geminiErr) {
@@ -550,6 +553,7 @@ export const SmartAutoFillModal = ({
         }
         // Automatic fallback to local PDF.js + Tesseract OCR
         setModalError(`Gemini AI unavailable (${geminiErr?.message || 'fallback'}), running local OCR...`);
+        var geminiFallbackReason = geminiErr?.message || 'Gemini AI unavailable';
       }
     }
 
@@ -624,7 +628,16 @@ export const SmartAutoFillModal = ({
       }
     );
 
-    onExtractionComplete({ updatedQuotation, summary });
+    onExtractionComplete({
+      updatedQuotation,
+      summary: {
+        ...summary,
+        extractionEngine: 'local-ocr',
+        ...(typeof geminiFallbackReason === 'string' && geminiFallbackReason
+          ? { fallbackReason: geminiFallbackReason }
+          : {})
+      }
+    });
     onClose();
   };
 

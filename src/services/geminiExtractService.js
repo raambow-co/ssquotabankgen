@@ -22,16 +22,20 @@ import { extractExifGeoMetadata } from './ocrParsers/geoTagParser.js';
 
 const GEMINI_API_KEY_STORAGE = 'srimaan_gemini_api_key';
 const GEMINI_MODEL_STORAGE = 'srimaan_gemini_model';
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
 
 export const GEMINI_MODELS = Object.freeze([
   {
-    id: 'gemini-2.5-flash',
-    label: 'Gemini 2.5 Flash (Recommended — Best Accuracy)'
+    id: 'gemini-3.5-flash',
+    label: 'Gemini 3.5 Flash (Recommended — Best Accuracy)'
   },
   {
-    id: 'gemini-2.5-flash-lite',
-    label: 'Gemini 2.5 Flash-Lite (Higher Free Daily Quota)'
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash-Lite (Higher Free Daily Quota)'
+  },
+  {
+    id: 'gemini-flash-latest',
+    label: 'Gemini Flash Latest (Auto-Updated Alias)'
   }
 ]);
 
@@ -79,6 +83,47 @@ function fileToBase64(file) {
     };
     reader.onerror = () => reject(new Error(`Failed to read file "${file?.name || 'document'}"`));
     reader.readAsDataURL(file);
+  });
+}
+
+function compressImageForGemini(file, maxDimension = 1600, quality = 0.85) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || typeof Image === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          const scale = maxDimension / Math.max(width, height);
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        URL.revokeObjectURL(url);
+        const commaIdx = dataUrl.indexOf(',');
+        resolve({
+          mimeType: 'image/jpeg',
+          data: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl
+        });
+      } catch {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
   });
 }
 
@@ -298,16 +343,33 @@ const EXTRACTION_SCHEMA = {
   }
 };
 
-const SYSTEM_PROMPT = `You are a precision Indian Solar EPC document extraction engine (Telangana / Andhra Pradesh DISCOMs: TSNPDCL, TSSPDCL, APEPDCL, APSPDCL).
-Each attached file is preceded by a label like [CATEGORY: electricity_bill | FILE: bill.jpg].
-Extract ONLY fields clearly visible in the uploaded files for each matching category. Do NOT guess or invent missing values.
-Rules:
-- For electricity_bill: distinguish USC No (Unique Service Number, e.g. 9-12 digits or TSNPDCL-...) from SC No. Normalize phase as "Single Phase (1-Phase 230V)" or "Three Phase (3-Phase 415V)" if clear, and category as "Domestic Category" or "Commercial Category" if clear. connectedLoad should be numeric kW (e.g. "3" or "5").
-- For aadhaar & pan: NEVER output Aadhaar 12-digit UID, DOB, or 10-character PAN number. Extract only customerName and (for aadhaar) residentialAddress, district, state, pinCode.
-- For feasibility & feasibility_report: extract customerName, uscNumber, applicationNo, approvalDate (Registration / Feasibility Date), approvedCapacity, feasibilityStatus, distributionSection, phone (10-digit mobile/phone number if visible).
-- For dcr_numbers: extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[], plus moduleManufacturer, moduleWattage (numeric e.g. "545" or "600"), moduleModel, dcrReferenceNo, plantCapacity (if stated on DCR certificate).
-- For inverter_number: extract inverterMake, serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
-- For geo_tagged_photo: extract latitude, longitude, geoDate, geoTime from printed watermark if present.
+const SYSTEM_PROMPT = `You are an expert Indian Solar EPC document vision & extraction engine (Telangana / Andhra Pradesh DISCOMs: TSNPDCL, TSSPDCL, APEPDCL, APSPDCL).
+Study the FULL layout of every attached image or PDF carefully before extracting.
+Each file is preceded by a label like [CATEGORY: electricity_bill | FILE: bill.jpg].
+Extract ONLY real values clearly visible in each document. NEVER include form labels (such as "Name of Applicant", "OF Applicant", "Applicant Name", "Consumer Name", "S/O", "D/O", "W/O", "Address:") inside extracted values. Do NOT guess or invent missing values.
+
+Category-specific rules:
+- electricity_bill:
+  - customerName: Full person/company name ONLY (no "Name of Applicant", "Mr./Mrs.", or "S/O ..." suffix).
+  - uscNumber: Unique Service Number (USC No / UKSC No, typically 9-12 digits or TSNPDCL-...); keep separate from scNumber (Service Connection No).
+  - installationAddress: Clean full street/house/locality address without leading dots/commas.
+  - district, state, pinCode: Extract from bill or address; normalize state (e.g. TELANGANA or ANDHRA PRADESH) and 6-digit pinCode.
+  - connectedLoad: Numeric kW value (e.g. "2 kW", "3 kW", "5 kW").
+  - phase: "Single Phase (1-Phase 230V)" or "Three Phase (3-Phase 415V)".
+  - category: "Domestic Category" (LT-I), "Commercial Category" (LT-II), or "Industrial Category" (LT-III).
+  - existingMeterNumber, poleNumber, distributionSection, phone (if printed).
+- aadhaar & pan:
+  - NEVER output Aadhaar 12-digit UID, DOB, or 10-character PAN number. Extract ONLY customerName and (for aadhaar) residentialAddress, district, state, pinCode.
+- feasibility & feasibility_report:
+  - customerName (clean name without "Name of Applicant"), uscNumber, applicationNo, approvalDate (Registration / Feasibility / Approval Date in DD-MM-YYYY), approvedCapacity, feasibilityStatus, distributionSection, phone (10-digit mobile/phone number), poleNumber, dtrDetails.
+- dcr_numbers:
+  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[], plus moduleManufacturer, moduleWattage (numeric watts e.g. "545" or "600"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
+- inverter_number:
+  - Extract inverterMake (brand + model), serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
+- net_meter:
+  - Extract manufacturer, meterSerialNumber, phase, currentRating, modelNumber, voltageRating.
+- geo_tagged_photo:
+  - Extract latitude, longitude, geoDate, geoTime from printed watermark if present.
 - Leave any category or field empty/omitted if no document was provided for that category or the value is not clearly readable.`;
 
 /**
@@ -365,8 +427,18 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
         }
       }
 
-      const b64 = await fileToBase64(item.file);
-      const mimeType = resolveMimeType(item.file);
+      let mimeType = resolveMimeType(item.file);
+      let b64 = '';
+      if (mimeType.startsWith('image/')) {
+        const compressed = await compressImageForGemini(item.file);
+        if (compressed) {
+          mimeType = compressed.mimeType;
+          b64 = compressed.data;
+        }
+      }
+      if (!b64) {
+        b64 = await fileToBase64(item.file);
+      }
       parts.push({
         text: `[CATEGORY: ${slot.categoryId} | FILE: ${item.name}]`
       });
@@ -383,35 +455,48 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
     return { parsedByCategory: {}, modelUsed: model };
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const candidateModels = Array.from(
+    new Set([model, 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'])
+  );
 
-  let res;
-  try {
-    res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: EXTRACTION_SCHEMA
-        }
-      })
-    });
-  } catch (networkErr) {
-    const err = new Error(networkErr?.message || 'Network error calling Gemini API.');
-    err.code = networkErr?.name === 'AbortError' ? 'ABORTED' : 'NETWORK_ERROR';
-    throw err;
+  let res = null;
+  let modelUsed = model;
+  let lastErrorBody = null;
+
+  for (const tryModel of candidateModels) {
+    modelUsed = tryModel;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tryModel)}:generateContent?key=${encodeURIComponent(key)}`;
+
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+            responseSchema: EXTRACTION_SCHEMA
+          }
+        })
+      });
+    } catch (networkErr) {
+      const err = new Error(networkErr?.message || 'Network error calling Gemini API.');
+      err.code = networkErr?.name === 'AbortError' ? 'ABORTED' : 'NETWORK_ERROR';
+      throw err;
+    }
+
+    if (res.ok) break;
+    lastErrorBody = await res.json().catch(() => ({}));
+    if (res.status !== 404) break;
   }
 
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    const msg = errBody?.error?.message || `Gemini API returned HTTP ${res.status}`;
+  if (!res || !res.ok) {
+    const msg = lastErrorBody?.error?.message || `Gemini API returned HTTP ${res?.status || 'error'}`;
     const err = new Error(msg);
-    if (res.status === 429) err.code = 'QUOTA_EXCEEDED';
-    else if (res.status === 400 || res.status === 401 || res.status === 403) err.code = 'INVALID_KEY';
+    if (res?.status === 429) err.code = 'QUOTA_EXCEEDED';
+    else if (res?.status === 400 || res?.status === 401 || res?.status === 403) err.code = 'INVALID_KEY';
     else err.code = 'API_ERROR';
     throw err;
   }
@@ -450,5 +535,5 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
     }
   }
 
-  return { parsedByCategory, modelUsed: model };
+  return { parsedByCategory, modelUsed };
 }

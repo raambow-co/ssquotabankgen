@@ -723,6 +723,13 @@ export const QuotationFormView = ({
                 <Sparkles size={14} />
               </span>
               <span className="text-sm">Auto-Fill Extraction Summary</span>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                extractionSummary.extractionEngine === 'gemini-ai'
+                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                  : 'bg-slate-100 text-slate-700 border-slate-200'
+              }`}>
+                {extractionSummary.extractionEngine === 'gemini-ai' ? '✨ Gemini AI' : 'Local OCR'}
+              </span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                 {extractionSummary.docsProcessed} doc(s) processed
               </span>
