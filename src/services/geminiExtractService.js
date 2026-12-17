@@ -14,11 +14,15 @@ import {
   normalizeConnectedLoad,
   normalizePhase,
   normalizeCategory,
-  normalizeDate
+  normalizeDate,
+  normalizeCoordinateString,
+  normalizeUscNumber
 } from './ocrParsers/ocrNormalizer.js';
 import { TELANGANA_DISTRICTS, ANDHRA_DISTRICTS } from '../data/defaultData.js';
 import { dedupePanelSerials } from './ocrParsers/dcrParser.js';
 import { extractExifGeoMetadata } from './ocrParsers/geoTagParser.js';
+import { getCategoryMeta } from './ocrParsers/index.js';
+import { validateCoordinate } from './ocrParsers/ocrValidator.js';
 
 const GEMINI_API_KEY_STORAGE = 'srimaan_gemini_api_key';
 const GEMINI_MODEL_STORAGE = 'srimaan_gemini_model';
@@ -169,6 +173,10 @@ function sanitizeCategoryPayload(catId, rawObj = {}) {
     out.customerName = normalizeCustomerName(out.customerName);
     if (!out.customerName) delete out.customerName;
   }
+  if (out.uscNumber) {
+    out.uscNumber = normalizeUscNumber(out.uscNumber);
+    if (!out.uscNumber) delete out.uscNumber;
+  }
   if (out.installationAddress) {
     out.installationAddress = out.installationAddress.replace(/^[\s.,:\-]+/, '').trim();
   }
@@ -224,13 +232,42 @@ function sanitizeCategoryPayload(catId, rawObj = {}) {
     delete out.pan;
   }
 
-  if (Object.keys(out).length === 0) return null;
+  if (out.latitude) {
+    const num = parseFloat(String(out.latitude).replace(/[^\d.-]/g, ''));
+    if (Number.isFinite(num)) out.latitude = normalizeCoordinateString(num, 'lat') || out.latitude;
+  }
+  if (out.longitude) {
+    const num = parseFloat(String(out.longitude).replace(/[^\d.-]/g, ''));
+    if (Number.isFinite(num)) out.longitude = normalizeCoordinateString(num, 'lon') || out.longitude;
+  }
+
+  const duplicateSerials = Array.isArray(out.duplicateSerials) ? out.duplicateSerials : [];
+  delete out.duplicateSerials;
+
+  const fields = {};
+  for (const [key, val] of Object.entries(out)) {
+    if (Array.isArray(val) ? val.length === 0 : !val) continue;
+    let validation = { valid: true, status: 'valid', reason: '' };
+    if (key === 'latitude') validation = validateCoordinate(val, 'lat');
+    else if (key === 'longitude') validation = validateCoordinate(val, 'lon');
+
+    fields[key] = {
+      value: val,
+      confidence: 95,
+      validation,
+      ...(key === 'panelSerials' && duplicateSerials.length > 0 ? { duplicateSerials } : {})
+    };
+  }
+
+  if (Object.keys(fields).length === 0) return null;
 
   return {
-    ...out,
+    categoryId: catId,
+    documentLabel: getCategoryMeta(catId)?.label || catId,
     confidence: 95,
     ocrConfidence: 95,
-    extractionMethod: 'gemini-ai'
+    extractionMethod: 'gemini-ai',
+    fields
   };
 }
 
@@ -343,6 +380,15 @@ const EXTRACTION_SCHEMA = {
         geoDate: { type: 'STRING' },
         geoTime: { type: 'STRING' }
       }
+    },
+    installation_photo: {
+      type: 'OBJECT',
+      properties: {
+        latitude: { type: 'STRING' },
+        longitude: { type: 'STRING' },
+        geoDate: { type: 'STRING' },
+        geoTime: { type: 'STRING' }
+      }
     }
   }
 };
@@ -355,7 +401,7 @@ Extract ONLY real values clearly visible in each document. NEVER include form la
 Category-specific rules:
 - electricity_bill:
   - customerName: Full person/company name ONLY (no "Name of Applicant", "Mr./Mrs.", or "S/O ..." suffix).
-  - uscNumber: Unique Service Number (USC No / UKSC No, typically 9-12 digits or TSNPDCL-...); keep separate from scNumber (Service Connection No).
+  - uscNumber: Unique Service Number ONLY (USC No / UKSC No, digits only e.g. "1004829104" — NEVER include "TSNPDCL-" or any DISCOM name prefix); keep separate from scNumber (Service Connection No).
   - installationAddress: Clean full street/house/locality address without leading dots/commas.
   - district, state, pinCode: Extract from bill or address; normalize state (e.g. TELANGANA or ANDHRA PRADESH) and 6-digit pinCode.
   - connectedLoad: Numeric kW value (e.g. "2 kW", "3 kW", "5 kW").
@@ -372,8 +418,8 @@ Category-specific rules:
   - Extract inverterMake (brand + model), serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
 - net_meter:
   - Extract manufacturer, meterSerialNumber, phase, currentRating, modelNumber, voltageRating.
-- geo_tagged_photo:
-  - Extract latitude, longitude, geoDate, geoTime from printed watermark if present.
+- geo_tagged_photo & installation_photo:
+  - Extract latitude, longitude, geoDate, geoTime from printed GPS watermark if present.
 - Leave any category or field empty/omitted if no document was provided for that category or the value is not clearly readable.`;
 
 /**
@@ -412,19 +458,25 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
 
   const parts = [{ text: SYSTEM_PROMPT }];
   const includedCategories = new Set();
-  const exifFallback = {};
+  const exifFallbackByCat = {};
 
   for (const { slot, items } of slotEntries) {
     if (!slot?.requiresOcr || !Array.isArray(items) || items.length === 0) continue;
     includedCategories.add(slot.categoryId);
 
     for (const item of items) {
-      if (slot.categoryId === 'geo_tagged_photo' && item.kind !== 'pdf' && item.file) {
+      if ((slot.categoryId === 'geo_tagged_photo' || slot.categoryId === 'installation_photo') && item.kind !== 'pdf' && item.file) {
         try {
           const buf = await item.file.arrayBuffer();
           const exif = extractExifGeoMetadata(buf);
-          if (exif && (exif.latitude || exif.longitude)) {
-            Object.assign(exifFallback, exif);
+          if (exif && (exif.latitude || exif.longitude || exif.date || exif.time)) {
+            const prev = exifFallbackByCat[slot.categoryId] || {};
+            exifFallbackByCat[slot.categoryId] = {
+              latitude: prev.latitude || exif.latitude || '',
+              longitude: prev.longitude || exif.longitude || '',
+              geoDate: prev.geoDate || exif.date || '',
+              geoTime: prev.geoTime || exif.time || ''
+            };
           }
         } catch {
           // ignore EXIF read errors
@@ -548,16 +600,15 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
 
   const parsedByCategory = {};
   for (const catId of includedCategories) {
-    let sanitized = sanitizeCategoryPayload(catId, parsedJson[catId]);
-    if (catId === 'geo_tagged_photo' && (exifFallback.latitude || exifFallback.longitude)) {
-      sanitized = {
-        ...(sanitized || { confidence: 95, ocrConfidence: 95, extractionMethod: 'gemini-ai' }),
-        latitude: exifFallback.latitude || sanitized?.latitude || '',
-        longitude: exifFallback.longitude || sanitized?.longitude || '',
-        geoDate: exifFallback.geoDate || sanitized?.geoDate || '',
-        geoTime: exifFallback.geoTime || sanitized?.geoTime || ''
-      };
+    const rawCat = { ...(parsedJson[catId] || {}) };
+    const exifFallback = exifFallbackByCat[catId];
+    if (exifFallback) {
+      if (exifFallback.latitude) rawCat.latitude = exifFallback.latitude;
+      if (exifFallback.longitude) rawCat.longitude = exifFallback.longitude;
+      if (exifFallback.geoDate) rawCat.geoDate = exifFallback.geoDate;
+      if (exifFallback.geoTime) rawCat.geoTime = exifFallback.geoTime;
     }
+    const sanitized = sanitizeCategoryPayload(catId, rawCat);
     if (sanitized) {
       parsedByCategory[catId] = sanitized;
     }

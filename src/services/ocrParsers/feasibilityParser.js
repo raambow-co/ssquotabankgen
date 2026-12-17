@@ -12,6 +12,7 @@ import {
   scrubSensitiveIds,
   normalizeCustomerName,
   normalizeSerialToken,
+  normalizeUscNumber,
   normalizeConnectedLoad,
   normalizeDate
 } from './ocrNormalizer.js';
@@ -49,7 +50,7 @@ export function extractCommonFeasibility(rawText = '', ocrConfidence = 0, catego
   const consRaw = matchFirst(lines, [
     /(?:U\.?S\.?C\.?\s*(?:NO|NUMBER)?|CONSUMER\s*(?:NO|NUMBER)|SERVICE\s*(?:NO|NUMBER))\s*[:=\-]?\s*([A-Z0-9\-\/]{5,24})/i
   ]);
-  const consumerNo = consRaw ? normalizeSerialToken(consRaw) : '';
+  const consumerNo = consRaw ? normalizeUscNumber(consRaw) : '';
 
   const nameRaw = matchFirst(lines, [
     /(?:APPLICANT\s*NAME|CONSUMER\s*NAME|CUSTOMER\s*NAME|NAME)\s*[:=\-]?\s*(.+)/i

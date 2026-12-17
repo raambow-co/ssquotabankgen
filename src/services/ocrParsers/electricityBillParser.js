@@ -10,6 +10,7 @@ import {
   splitNormalizedLines,
   normalizeCustomerName,
   normalizeSerialToken,
+  normalizeUscNumber,
   normalizePinCode,
   normalizeDistrict,
   normalizeState,
@@ -61,7 +62,7 @@ export function parseElectricityBill(rawText = '', ocrConfidence = 0) {
   let uscNumber = '';
   if (uscMatch.value) {
     const tokenMatch = uscMatch.value.match(/((?:TSNPDCL|TGSPDCL|TSSPDCL|APEPDCL|APSPDCL|APCPDCL)?[-\s]*[A-Z0-9]{6,18})/i);
-    uscNumber = normalizeSerialToken(tokenMatch ? tokenMatch[1] : uscMatch.value);
+    uscNumber = normalizeUscNumber(tokenMatch ? tokenMatch[1] : uscMatch.value);
   }
 
   // Strictly match SC No where NOT preceded by U (USC)
@@ -81,7 +82,7 @@ export function parseElectricityBill(rawText = '', ocrConfidence = 0) {
   if (!uscNumber) {
     const prefixCode = fullText.match(/\b((?:TSNPDCL|TGSPDCL|TSSPDCL|APEPDCL|APSPDCL|APCPDCL)[-\s]?\d{6,14})\b/i);
     if (prefixCode) {
-      uscNumber = normalizeSerialToken(prefixCode[1]);
+      uscNumber = normalizeUscNumber(prefixCode[1]);
     }
   }
 

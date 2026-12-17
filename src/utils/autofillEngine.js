@@ -440,7 +440,8 @@ const FIELD_SPECS = [
     label: 'Site Latitude (DISCOM Part B)',
     targetPath: 'discom.latitude',
     sources: [
-      { categoryId: 'geo_tagged_photo', fieldKey: 'latitude' }
+      { categoryId: 'geo_tagged_photo', fieldKey: 'latitude' },
+      { categoryId: 'installation_photo', fieldKey: 'latitude' }
     ],
     getExisting: (q) => q?.discom?.latitude || ''
   },
@@ -450,7 +451,8 @@ const FIELD_SPECS = [
     label: 'Site Longitude (DISCOM Part B)',
     targetPath: 'discom.longitude',
     sources: [
-      { categoryId: 'geo_tagged_photo', fieldKey: 'longitude' }
+      { categoryId: 'geo_tagged_photo', fieldKey: 'longitude' },
+      { categoryId: 'installation_photo', fieldKey: 'longitude' }
     ],
     getExisting: (q) => q?.discom?.longitude || ''
   },
@@ -460,7 +462,8 @@ const FIELD_SPECS = [
     label: 'Geo-Tagged Capture Date',
     targetPath: null,
     sources: [
-      { categoryId: 'geo_tagged_photo', fieldKey: 'geoDate' }
+      { categoryId: 'geo_tagged_photo', fieldKey: 'geoDate' },
+      { categoryId: 'installation_photo', fieldKey: 'geoDate' }
     ],
     getExisting: () => ''
   },
@@ -470,7 +473,8 @@ const FIELD_SPECS = [
     label: 'Geo-Tagged Capture Time',
     targetPath: null,
     sources: [
-      { categoryId: 'geo_tagged_photo', fieldKey: 'geoTime' }
+      { categoryId: 'geo_tagged_photo', fieldKey: 'geoTime' },
+      { categoryId: 'installation_photo', fieldKey: 'geoTime' }
     ],
     getExisting: () => ''
   }
@@ -523,8 +527,12 @@ export function buildAutofillReview(parsedByCategory = {}, currentQuotation = {}
     const collectSource = (srcList, isSupporting = false) => {
       for (const src of srcList || []) {
         const parsed = parsedByCategory[src.categoryId];
-        if (!parsed || !parsed.fields) continue;
-        const fieldData = parsed.fields[src.fieldKey];
+        if (!parsed) continue;
+        const fieldData = parsed.fields
+          ? parsed.fields[src.fieldKey]
+          : (parsed[src.fieldKey] !== undefined
+              ? { value: parsed[src.fieldKey], confidence: parsed.ocrConfidence ?? null }
+              : null);
         if (!fieldData || isBlankValue(fieldData.value)) continue;
         candidates.push({
           id: `${src.categoryId}:${src.fieldKey}`,

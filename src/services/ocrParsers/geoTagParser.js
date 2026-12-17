@@ -157,7 +157,12 @@ export function extractExifGeoMetadata(arrayBuffer) {
   return empty;
 }
 
-export function parseGeoTaggedPhoto(rawText = '', ocrConfidence = 0, exifMetadata = null) {
+export function parseGeoTaggedPhoto(
+  rawText = '',
+  ocrConfidence = 0,
+  exifMetadata = null,
+  { categoryId = 'geo_tagged_photo', documentLabel = 'Geo-Tagged Photo' } = {}
+) {
   const text = String(rawText || '');
 
   let latitude = exifMetadata?.latitude || '';
@@ -167,12 +172,14 @@ export function parseGeoTaggedPhoto(rawText = '', ocrConfidence = 0, exifMetadat
 
   // OCR fallback for printed GPS Camera watermarks if EXIF lacked coordinates
   if (!latitude) {
-    const latDms = text.match(/(?:LAT(?:ITUDE)?\s*[:=\-]?\s*)?(\d{1,2})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:\.\d+)?)["″\s]*([NS])\b/i);
+    const latDms = text.match(/(?:LAT(?:ITUDE)?\.?\s*[:=\-]?\s*)?(\d{1,2})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:\.\d+)?)["″\s]*([NS])\b/i);
     if (latDms) {
       const dec = dmsToDecimal(latDms[1], latDms[2], latDms[3], latDms[4]);
       if (dec !== null) latitude = normalizeCoordinateString(dec, 'lat');
     } else {
-      const latDec = text.match(/(?:LAT(?:ITUDE)?\s*[:=\-]?\s*)(-?\d{1,2}\.\d{3,8})\s*°?\s*([NS])?/i);
+      const latDec =
+        text.match(/(?:LAT(?:ITUDE)?\.?\s*[:=\-]?\s*)(-?\d{1,2}\.\d{3,8})\s*°?\s*([NS])?/i) ||
+        text.match(/\b(-?\d{1,2}\.\d{3,8})\s*°?\s*([NS])\b/i);
       if (latDec) {
         const raw = parseFloat(latDec[1]);
         const signed = latDec[2]?.toUpperCase() === 'S' ? -Math.abs(raw) : raw;
@@ -182,16 +189,31 @@ export function parseGeoTaggedPhoto(rawText = '', ocrConfidence = 0, exifMetadat
   }
 
   if (!longitude) {
-    const lonDms = text.match(/(?:LON(?:G|GITUDE)?|LNG\s*[:=\-]?\s*)?(\d{1,3})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:\.\d+)?)["″\s]*([EW])\b/i);
+    const lonDms = text.match(/(?:(?:LON(?:G(?:ITUDE)?)?\.?|LANG(?:ITUDE)?\.?|LNG\.?)\s*[:=\-]?\s*)?(\d{1,3})[°\s]+(\d{1,2})['′\s]+(\d{1,2}(?:\.\d+)?)["″\s]*([EW])\b/i);
     if (lonDms) {
       const dec = dmsToDecimal(lonDms[1], lonDms[2], lonDms[3], lonDms[4]);
       if (dec !== null) longitude = normalizeCoordinateString(dec, 'lon');
     } else {
-      const lonDec = text.match(/(?:LON(?:G|GITUDE)?|LNG\s*[:=\-]?\s*)(-?\d{1,3}\.\d{3,8})\s*°?\s*([EW])?/i);
+      const lonDec =
+        text.match(/(?:(?:LON(?:G(?:ITUDE)?)?\.?|LANG(?:ITUDE)?\.?|LNG\.?)\s*[:=\-]?\s*)(-?\d{1,3}\.\d{3,8})\s*°?\s*([EW])?/i) ||
+        text.match(/\b(-?\d{1,3}\.\d{3,8})\s*°?\s*([EW])\b/i);
       if (lonDec) {
         const raw = parseFloat(lonDec[1]);
         const signed = lonDec[2]?.toUpperCase() === 'W' ? -Math.abs(raw) : raw;
         longitude = normalizeCoordinateString(signed, 'lon');
+      }
+    }
+  }
+
+  // Pair fallback for bare "17.385044, 78.486671" watermarks
+  if (!latitude && !longitude) {
+    const pair = text.match(/\b(-?\d{1,2}\.\d{4,8})\s*[,;\s]\s*(-?\d{1,3}\.\d{4,8})\b/);
+    if (pair) {
+      const latVal = parseFloat(pair[1]);
+      const lonVal = parseFloat(pair[2]);
+      if (Math.abs(latVal) <= 90 && Math.abs(lonVal) <= 180) {
+        latitude = normalizeCoordinateString(latVal, 'lat');
+        longitude = normalizeCoordinateString(lonVal, 'lon');
       }
     }
   }
@@ -241,8 +263,8 @@ export function parseGeoTaggedPhoto(rawText = '', ocrConfidence = 0, exifMetadat
   }
 
   return {
-    categoryId: 'geo_tagged_photo',
-    documentLabel: 'Geo-Tagged Photo',
+    categoryId,
+    documentLabel,
     ocrConfidence,
     fields,
     warnings: (!latitude || !longitude)

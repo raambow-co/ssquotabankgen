@@ -1037,7 +1037,7 @@ export const QuotationFormView = ({
                     type="text"
                     value={formData.customer.consumerNo || ''}
                     onChange={(e) => updateField('customer', 'consumerNo', e.target.value)}
-                    placeholder="e.g. TSNPDCL-04829104 or 1004829104"
+                    placeholder="e.g. 1004829104"
                     className={toneCls('customer.consumerNo', 'w-full px-3 py-2 border rounded-lg text-slate-900 font-mono font-bold focus:outline-none')}
                   />
                   <span className="text-[10px] text-slate-500 mt-1 block">
@@ -2025,12 +2025,12 @@ export const QuotationFormView = ({
                       type="text"
                       value={formData.customer?.consumerNo || formData.refNo}
                       onChange={(e) => updateField(null, 'refNo', e.target.value)}
-                      placeholder="e.g. TSNPDCL-04829104 or 1004829104"
+                      placeholder="e.g. 1004829104"
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-slate-900"
                     />
                     <button
                       type="button"
-                      onClick={() => updateField(null, 'refNo', `TSNPDCL-${Math.floor(Math.random() * 8999999) + 1000000}`)}
+                      onClick={() => updateField(null, 'refNo', String(Math.floor(Math.random() * 899999999) + 100000000))}
                       className="p-2 border border-slate-300 hover:bg-slate-50 rounded-lg text-slate-600"
                       title="Generate new Ref No"
                     >

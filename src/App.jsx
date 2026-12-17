@@ -260,8 +260,7 @@ export function AppContent({ user, onLogout }) {
   const handleStartNewQuotation = () => {
     const nextSeq = quotations.length + 1;
     const masterRef = generateMasterRefNo(nextSeq);
-    const randomSeq = Math.floor(Math.random() * 8999999) + 1000000;
-    const initialConsumerNo = `TSNPDCL-${randomSeq}`;
+    const initialConsumerNo = '';
     const initialKw = 3;
     const energy = calculateEnergyMetrics(initialKw);
     const area = calculateArea(initialKw);
@@ -395,8 +394,7 @@ export function AppContent({ user, onLogout }) {
   const handleDuplicateQuotation = (quote) => {
     const nextSeq = quotations.length + 1;
     const masterRef = generateMasterRefNo(nextSeq);
-    const randomSeq = Math.floor(Math.random() * 8999999) + 1000000;
-    const newConsumerNo = `TSNPDCL-${randomSeq}`;
+    const newConsumerNo = '';
     const rawDuplicated = {
       ...JSON.parse(JSON.stringify(quote)),
       id: `quote-${Date.now()}`,

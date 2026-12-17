@@ -217,6 +217,15 @@ export function normalizePhase(raw = '') {
   return '';
 }
 
+export function normalizeUscNumber(raw = '') {
+  const s = cleanWhitespace(raw)
+    .toUpperCase()
+    .replace(/^(?:TSNPDCL|TGSPDCL|TSSPDCL|TSCPDCL|APEPDCL|APSPDCL|APCPDCL)[-\s:]*/i, '')
+    .replace(/[\s]+/g, '')
+    .replace(/[^A-Z0-9\-\/]/g, '');
+  return s;
+}
+
 export function normalizeCategory(raw = '') {
   const lower = cleanWhitespace(raw).toLowerCase();
   if (!lower) return '';

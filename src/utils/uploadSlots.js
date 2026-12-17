@@ -134,10 +134,10 @@ export const UPLOAD_SECTIONS = Object.freeze([
         slotId: 'installation_photo',
         parserCategoryId: 'installation_photo',
         label: 'Installation Photo',
-        description: 'Attached temporarily in session preview only (image-only, no OCR required).',
+        description: 'Attached in session preview and extracts EXIF GPS coordinates or printed watermark lat/long & timestamp.',
         buttonLabel: '+ Upload Photos',
         multiple: true,
-        requiresOcr: false,
+        requiresOcr: true,
         supportedFormatsText: 'JPG, JPEG, PNG, WEBP (Images only)',
         iconKey: 'installation_photo'
       },

@@ -346,7 +346,7 @@ export const SmartAutoFillModal = ({
     let prepResult = null;
     try {
       let exifMetadata = null;
-      if (parserCatId === 'geo_tagged_photo' && typeof item.file.arrayBuffer === 'function') {
+      if ((parserCatId === 'geo_tagged_photo' || parserCatId === 'installation_photo') && typeof item.file.arrayBuffer === 'function') {
         try {
           const buf = await item.file.arrayBuffer();
           exifMetadata = extractExifGeoMetadata(buf);

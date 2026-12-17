@@ -253,7 +253,7 @@ export function convertToCustomerFormat(data) {
   const ratePerKw = parseFloat(data.pricing?.ratePerKw) || (dcKw > 0 ? Math.round(totalCost / dcKw) : 52000);
 
   // Quotation number and Master Reference ID
-  const consumerNo = data.customer?.consumerNo || data.refNo || "TSNPDCL-04829104";
+  const consumerNo = data.customer?.consumerNo || data.refNo || "1004829104";
   const seqNum = extractSequenceNumber(data);
   const masterRefNo = data.masterRefNo || generateMasterRefNo(seqNum);
 

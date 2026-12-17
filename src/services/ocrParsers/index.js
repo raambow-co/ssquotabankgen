@@ -68,8 +68,8 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
     id: 'installation_photo',
     label: 'Installation Photo',
     multiple: true,
-    requiresOcr: false,
-    description: 'Retained temporarily in this session for preview (no OCR run; PDF/DISCOM templates have no photo embed slots).'
+    requiresOcr: true,
+    description: 'Retained temporarily in this session for preview and extracts EXIF GPS / printed watermark latitude & longitude.'
   },
   {
     id: 'geo_tagged_photo',
@@ -115,13 +115,10 @@ export function parseDocumentByCategory(categoryId, ocrText = '', ocrConfidence 
     case 'net_meter':
       return parseNetMeter(ocrText, ocrConfidence);
     case 'installation_photo':
-      return {
+      return parseGeoTaggedPhoto(ocrText, ocrConfidence, extra.exifMetadata || null, {
         categoryId: 'installation_photo',
-        documentLabel: 'Installation Photo',
-        ocrConfidence: null,
-        fields: {},
-        warnings: []
-      };
+        documentLabel: 'Installation Photo'
+      });
     default:
       return {
         categoryId,
