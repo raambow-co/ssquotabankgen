@@ -52,7 +52,9 @@ export const ALLOWED_TARGET_PATHS = new Set([
   'discom.newMeterSerial',
   'discom.newMeterCapacity',
   'discom.latitude',
-  'discom.longitude'
+  'discom.longitude',
+  'system.panelWattage',
+  'system.panelsCount'
 ]);
 
 const FIELD_SPECS = [
@@ -316,6 +318,26 @@ const FIELD_SPECS = [
     getExisting: (q) => q?.discom?.moduleWattage || ''
   },
   {
+    key: 'systemPanelWattage',
+    group: 'solar_panel',
+    label: 'Single Solar Panel Wattage (System Specs — DCR Only)',
+    targetPath: 'system.panelWattage',
+    sources: [
+      { categoryId: 'dcr_numbers', fieldKey: 'moduleWattage' }
+    ],
+    getExisting: (q) => q?.system?.panelWattage ?? ''
+  },
+  {
+    key: 'systemPanelsCount',
+    group: 'solar_panel',
+    label: 'No. of Solar Modules (System Specs — DCR Only)',
+    targetPath: 'system.panelsCount',
+    sources: [
+      { categoryId: 'dcr_numbers', fieldKey: 'panelsCount' }
+    ],
+    getExisting: (q) => q?.system?.panelsCount ?? ''
+  },
+  {
     key: 'panelSerials',
     group: 'solar_panel',
     label: 'Individual Panel Serial Numbers (DISCOM)',
@@ -522,6 +544,8 @@ function isDraftAutoPlaceholder(key, existingValue, quotation) {
   if (key === 'district' && existingValue === 'Nizamabad') return true;
   if (key === 'phase' && existingValue === 'Single Phase (1-Phase 230V)') return true;
   if (key === 'category' && existingValue === 'Domestic Category') return true;
+  if (key === 'systemPanelWattage' && String(existingValue).trim() === '600') return true;
+  if (key === 'systemPanelsCount' && String(existingValue).trim() === '5') return true;
   return false;
 }
 
@@ -676,6 +700,13 @@ function setAllowedTargetValue(targetObj, pathStr, value) {
       ...(targetObj.discom || {}),
       [field]: value
     };
+  } else if (section === 'system') {
+    const digits = String(value ?? '').replace(/[^\d]/g, '');
+    const numericVal = digits ? Number(digits) : value;
+    targetObj.system = {
+      ...(targetObj.system || {}),
+      [field]: numericVal
+    };
   }
 }
 
@@ -689,7 +720,8 @@ export function applySelectedAutofillToQuotation(prevQuotation, reviewItems = []
   const nextQuotation = {
     ...prevQuotation,
     customer: { ...(prevQuotation.customer || {}) },
-    discom: { ...(prevQuotation.discom || {}) }
+    discom: { ...(prevQuotation.discom || {}) },
+    system: { ...(prevQuotation.system || {}) }
   };
 
   let appliedCount = 0;
@@ -741,6 +773,7 @@ export function directApplyAutofillToQuotation(prevQuotation, parsedByCategory =
     ...prevQuotation,
     customer: { ...(prevQuotation.customer || {}) },
     discom: { ...(prevQuotation.discom || {}) },
+    system: { ...(prevQuotation.system || {}) },
     _autofillMeta: {
       ...(prevQuotation._autofillMeta || {}),
       fields: { ...(prevQuotation._autofillMeta?.fields || {}) }
@@ -974,7 +1007,8 @@ export function applyAlternativeFieldValue(prevQuotation, fieldPath, newValue) {
   const nextQuotation = {
     ...prevQuotation,
     customer: { ...(prevQuotation.customer || {}) },
-    discom: { ...(prevQuotation.discom || {}) }
+    discom: { ...(prevQuotation.discom || {}) },
+    system: { ...(prevQuotation.system || {}) }
   };
 
   setAllowedTargetValue(nextQuotation, fieldPath, cleanWhitespace(String(newValue || '')));

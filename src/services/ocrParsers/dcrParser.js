@@ -165,6 +165,19 @@ export function parseDcrDocument(rawText = '', ocrConfidence = 0) {
   );
   const { uniqueSerials, duplicateSerials } = dedupePanelSerials(rawSerials);
 
+  // 6. Number of Modules (explicit count or deduplicated serials count)
+  let panelsCount = '';
+  for (const line of lines) {
+    const cntMatch = line.match(/(?:NO\.?\s*OF\s*(?:MODULES|PANELS)|TOTAL\s*(?:MODULES|PANELS)|MODULE\s*COUNT|QTY|QUANTITY)\s*[:=\-]?\s*(\d{1,3})\b/i);
+    if (cntMatch && Number(cntMatch[1]) > 0) {
+      panelsCount = String(Number(cntMatch[1]));
+      break;
+    }
+  }
+  if (!panelsCount && uniqueSerials.length > 0) {
+    panelsCount = String(uniqueSerials.length);
+  }
+
   const fields = {};
   if (moduleManufacturer) {
     fields.moduleManufacturer = {
@@ -194,6 +207,13 @@ export function parseDcrDocument(rawText = '', ocrConfidence = 0) {
       confidence: ocrConfidence,
       validation: combineFieldValidation(ocrConfidence, validateSerialList(uniqueSerials)),
       duplicateSerials
+    };
+  }
+  if (panelsCount) {
+    fields.panelsCount = {
+      value: panelsCount,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(panelsCount, 1, 'No. of solar modules'))
     };
   }
   if (dcrReferenceNo) {

@@ -194,6 +194,11 @@ export function aggregateCategoryExtractions(categoryId, perImageResults = []) {
       },
       duplicateSerials
     };
+    combinedFields.panelsCount = {
+      value: String(uniqueSerials.length),
+      confidence: avgConf || maxConfidence,
+      validation: { valid: true, status: 'valid', reason: '' }
+    };
     if (duplicateSerials.length > 0) {
       warnings.push({
         valid: false,

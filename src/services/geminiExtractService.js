@@ -167,6 +167,13 @@ function sanitizeCategoryPayload(catId, rawObj = {}) {
     const { uniqueSerials, duplicateSerials } = dedupePanelSerials(out.panelSerials || []);
     out.panelSerials = uniqueSerials;
     out.duplicateSerials = duplicateSerials;
+    if (out.panelsCount) {
+      const cntDigits = String(out.panelsCount).replace(/[^\d]/g, '');
+      out.panelsCount = cntDigits && Number(cntDigits) > 0 ? String(Number(cntDigits)) : '';
+    }
+    if (!out.panelsCount && uniqueSerials.length > 0) {
+      out.panelsCount = String(uniqueSerials.length);
+    }
   }
 
   if (out.customerName) {
@@ -357,6 +364,7 @@ const EXTRACTION_SCHEMA = {
         moduleModel: { type: 'STRING' },
         dcrReferenceNo: { type: 'STRING' },
         plantCapacity: { type: 'STRING' },
+        panelsCount: { type: 'STRING' },
         panelSerials: {
           type: 'ARRAY',
           items: { type: 'STRING' }
@@ -439,7 +447,7 @@ Category-specific rules:
 - feasibility & feasibility_report:
   - customerName (clean name without "Name of Applicant"), uscNumber (digits only, no DISCOM prefix), applicationNo, approvalDate (Registration / Feasibility / Approval Date in DD-MM-YYYY), approvedCapacity, connectedLoad (Sanctioned / Contracted / Existing Load e.g. "2 kW"), feasibilityStatus, phone (10-digit mobile / WhatsApp number), email (email address), district, state, pinCode (6-digit PIN code), poleNumber, dtrDetails.
 - dcr_numbers:
-  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[] (extract ONLY the serial code itself, e.g. from "MI2610243C5956 (635 Wp)" extract "MI2610243C5956" without "(635 Wp)"), plus moduleManufacturer (the actual solar cell/panel manufacturer such as Mundra Solar / Adani / Waaree, not the EPC vendor logo), moduleWattage (numeric watts e.g. "545", "600", or "635"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
+  - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[] (extract ONLY the serial code itself, e.g. from "MI2610243C5956 (635 Wp)" extract "MI2610243C5956" without "(635 Wp)"), plus moduleManufacturer (the actual solar cell/panel manufacturer such as Mundra Solar / Adani / Waaree, not the EPC vendor logo), moduleWattage (numeric watts e.g. "545", "600", or "635"), moduleModel, dcrReferenceNo, plantCapacity (if stated), and panelsCount (total number of solar modules / panels as a plain number, e.g. "5" or "8").
 - inverter_number:
   - Extract inverterMake (brand + model), serialNumber, ratedCapacity (e.g. "5 kW"), inputVoltage (e.g. "160V - 550V DC"), outputVoltage (e.g. "230V AC" or "415V AC").
 - net_meter:
