@@ -400,6 +400,20 @@ const EXTRACTION_SCHEMA = {
         geoDate: { type: 'STRING' },
         geoTime: { type: 'STRING' }
       }
+    },
+    crossDocumentAnalysis: {
+      type: 'OBJECT',
+      properties: {
+        sameCustomerConfirmed: { type: 'BOOLEAN' },
+        mismatches: {
+          type: 'ARRAY',
+          items: { type: 'STRING' }
+        },
+        verifiedNotes: {
+          type: 'ARRAY',
+          items: { type: 'STRING' }
+        }
+      }
     }
   }
 };
@@ -431,7 +445,16 @@ Category-specific rules:
   - Extract manufacturer, meterSerialNumber, phase, currentRating, modelNumber, voltageRating.
 - geo_tagged_photo & installation_photo:
   - Extract latitude, longitude, geoDate, geoTime from printed GPS watermark if present.
-- Leave any category or field empty/omitted if no document was provided for that category or the value is not clearly readable.`;
+- Leave any category or field empty/omitted if no document was provided for that category or the value is not clearly readable.
+
+AI Field Verification & Cross-Document Analysis (MANDATORY before final output):
+- For EVERY field you extract, verify it is genuinely the requested target field and NOT a neighbouring label/number:
+  - uscNumber MUST be the USC / UKSC number ONLY (digits only, no DISCOM prefix), never SC No, Meter Serial, or Application No.
+  - distributionSection MUST be the ERO No / ERO Name / Section / Sub-Division from electricity_bill ONLY.
+  - pinCode MUST be a real 6-digit postal PIN code (100000-899999) from an address, NEVER digits sliced from a USC, phone, or serial number.
+  - connectedLoad MUST be the sanctioned/contracted/existing load in kW, not transformer kVA or unrelated numbers.
+- Cross-check customerName, uscNumber, district, pinCode, phone, and connectedLoad across all uploaded documents (electricity_bill, feasibility, feasibility_report, aadhaar, pan) to confirm they belong to the same customer/application.
+- Populate crossDocumentAnalysis: set sameCustomerConfirmed (true/false), list any cross-document discrepancies in mismatches[], and list key verified confirmations in verifiedNotes[].`;
 
 /**
  * Verify a Gemini API key with a minimal models list / generate check.
@@ -523,7 +546,7 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
   }
 
   const candidateModels = Array.from(
-    new Set([model, 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'])
+    new Set([model, 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'])
   );
 
   let res = null;
@@ -625,5 +648,17 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
     }
   }
 
-  return { parsedByCategory, modelUsed };
+  const crossDocumentAnalysis = parsedJson?.crossDocumentAnalysis && typeof parsedJson.crossDocumentAnalysis === 'object'
+    ? {
+        sameCustomerConfirmed: Boolean(parsedJson.crossDocumentAnalysis.sameCustomerConfirmed),
+        mismatches: Array.isArray(parsedJson.crossDocumentAnalysis.mismatches)
+          ? parsedJson.crossDocumentAnalysis.mismatches.map((s) => cleanWhitespace(String(s || ''))).filter(Boolean)
+          : [],
+        verifiedNotes: Array.isArray(parsedJson.crossDocumentAnalysis.verifiedNotes)
+          ? parsedJson.crossDocumentAnalysis.verifiedNotes.map((s) => cleanWhitespace(String(s || ''))).filter(Boolean)
+          : []
+      }
+    : null;
+
+  return { parsedByCategory, modelUsed, crossDocumentAnalysis };
 }

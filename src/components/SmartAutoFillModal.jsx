@@ -503,7 +503,7 @@ export const SmartAutoFillModal = ({
           slotEntriesMap.get(catKey).items.push(item);
         }
 
-        const { parsedByCategory } = await extractDocumentsWithGemini(
+        const { parsedByCategory, crossDocumentAnalysis } = await extractDocumentsWithGemini(
           Array.from(slotEntriesMap.values()),
           { apiKey: geminiConfig.apiKey, model: geminiConfig.model }
         );
@@ -531,10 +531,23 @@ export const SmartAutoFillModal = ({
           }
         );
 
+        const aiMismatchNotes = (crossDocumentAnalysis?.mismatches || []).length > 0
+          ? [{
+              categoryId: 'ai_analysis',
+              documentLabel: 'AI Cross-Document Verification',
+              lines: crossDocumentAnalysis.mismatches
+            }]
+          : [];
+
         setIsProcessing(false);
         onExtractionComplete({
           updatedQuotation,
-          summary: { ...summary, extractionEngine: 'gemini-ai' }
+          summary: {
+            ...summary,
+            extractionEngine: 'gemini-ai',
+            aiAnalysis: crossDocumentAnalysis,
+            unfamiliarNotes: [...(summary?.unfamiliarNotes || []), ...aiMismatchNotes]
+          }
         });
         onClose();
         return;
