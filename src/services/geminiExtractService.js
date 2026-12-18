@@ -26,20 +26,20 @@ import { validateCoordinate } from './ocrParsers/ocrValidator.js';
 
 const GEMINI_API_KEY_STORAGE = 'srimaan_gemini_api_key';
 const GEMINI_MODEL_STORAGE = 'srimaan_gemini_model';
-const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 
 export const GEMINI_MODELS = Object.freeze([
   {
-    id: 'gemini-3.5-flash',
-    label: 'Gemini 3.5 Flash (Recommended — Best Free-Tier Accuracy)'
+    id: 'gemini-2.5-flash',
+    label: 'Gemini 2.5 Flash (Recommended — Best Free-Tier Accuracy)'
   },
   {
-    id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite (Higher Free Daily Quota)'
+    id: 'gemini-2.5-flash-lite',
+    label: 'Gemini 2.5 Flash-Lite (Higher Free Daily Quota)'
   },
   {
-    id: 'gemini-pro-latest',
-    label: 'Gemini Pro Latest (Max Accuracy — Requires Billing/Paid Tier)'
+    id: 'gemini-2.5-pro',
+    label: 'Gemini 2.5 Pro (Max Accuracy — Paid/Billing Tier)'
   },
   {
     id: 'gemini-flash-latest',
@@ -293,7 +293,8 @@ const EXTRACTION_SCHEMA = {
         existingMeterNumber: { type: 'STRING' },
         poleNumber: { type: 'STRING' },
         distributionSection: { type: 'STRING' },
-        phone: { type: 'STRING' }
+        phone: { type: 'STRING' },
+        email: { type: 'STRING' }
       }
     },
     aadhaar: {
@@ -546,7 +547,7 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
   }
 
   const candidateModels = Array.from(
-    new Set([model, 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'])
+    new Set([model, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest'])
   );
 
   let res = null;
@@ -578,7 +579,7 @@ export async function extractDocumentsWithGemini(slotEntries, { apiKey, model = 
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.1,
+            temperature: 0,
             responseMimeType: 'application/json',
             responseSchema: EXTRACTION_SCHEMA
           }
