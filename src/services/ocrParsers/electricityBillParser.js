@@ -116,7 +116,7 @@ export function parseElectricityBill(rawText = '', ocrConfidence = 0) {
   const pinMatch = extractByLabels(lines, [/(?:PIN\s*(?:CODE)?|PINCODE)\s*[:=\-]?\s*(\d{3}\s?\d{3})/i]);
   const pinCode = normalizePinCode(pinMatch.value || rawAddr || fullText);
 
-  const distMatch = extractByLabels(lines, [/(?:DISTRICT|DIST\.?)\s*[:=\-]?\s*([A-Za-z\s\-()]{3,35})/i]);
+  const distMatch = extractByLabels(lines, [/\b(?:DISTRICT|DIST\.?)\s*[:=\-]?\s*([A-Za-z\s\-()]{3,35})/i]);
   let district = normalizeDistrict(distMatch.value);
   if (!district && rawAddr) {
     district = normalizeDistrict(rawAddr);

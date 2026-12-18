@@ -280,6 +280,17 @@ export function normalizeDate(raw = '') {
     const y = match[3].length === 2 ? `20${match[3]}` : match[3];
     return `${d}-${m}-${y}`;
   }
+  const monthNames = {
+    jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+    jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+  };
+  const named = s.match(/\b(\d{1,2})[\/\-\.\s]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\/\-\.\s]+(\d{2,4})\b/i);
+  if (named) {
+    const d = named[1].padStart(2, '0');
+    const m = monthNames[named[2].toLowerCase()];
+    const y = named[3].length === 2 ? `20${named[3]}` : named[3];
+    return `${d}-${m}-${y}`;
+  }
   const iso = s.match(/\b(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})\b/);
   if (iso) {
     return `${iso[3].padStart(2, '0')}-${iso[2].padStart(2, '0')}-${iso[1]}`;
