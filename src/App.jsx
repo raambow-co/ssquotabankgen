@@ -341,6 +341,10 @@ export function AppContent({ user, onLogout }) {
         sacServices: "9954"
       },
       bom: DEFAULT_BOM(initialKw, `${initialKw} KW inverter (Polycab Solar inverter)`, moduleBrand, null, panelWattage),
+      discom: {
+        inverterInputVolt: '550 V',
+        inverterOutputVolt: '240 V'
+      },
       terms: DEFAULT_TERMS
     };
 

@@ -2434,7 +2434,7 @@ export const QuotationFormView = ({
                       type="text"
                       value={formData.discom?.inverterCapacity || ''}
                       onChange={(e) => updateDiscomField('inverterCapacity', e.target.value)}
-                      placeholder="e.g. 5 kW / 550 VDC"
+                      placeholder="e.g. 3 kW / 5 kW"
                       className={toneCls('discom.inverterCapacity')}
                     />
                   </div>
@@ -2450,9 +2450,9 @@ export const QuotationFormView = ({
                       <input
                         id="field-discom-inverterInputVolt"
                         type="text"
-                        value={formData.discom?.inverterInputVolt || ''}
+                        value={formData.discom?.inverterInputVolt ?? '550 V'}
                         onChange={(e) => updateDiscomField('inverterInputVolt', e.target.value)}
-                        placeholder="e.g. 600 V"
+                        placeholder="550 V"
                         className={toneCls('discom.inverterInputVolt')}
                       />
                     </div>
@@ -2466,9 +2466,9 @@ export const QuotationFormView = ({
                       <input
                         id="field-discom-inverterOutputVolt"
                         type="text"
-                        value={formData.discom?.inverterOutputVolt || ''}
+                        value={formData.discom?.inverterOutputVolt ?? '240 V'}
                         onChange={(e) => updateDiscomField('inverterOutputVolt', e.target.value)}
-                        placeholder="e.g. 240 V"
+                        placeholder="240 V"
                         className={toneCls('discom.inverterOutputVolt')}
                       />
                     </div>

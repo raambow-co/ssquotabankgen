@@ -546,6 +546,8 @@ function isDraftAutoPlaceholder(key, existingValue, quotation) {
   if (key === 'category' && existingValue === 'Domestic Category') return true;
   if (key === 'systemPanelWattage' && String(existingValue).trim() === '600') return true;
   if (key === 'systemPanelsCount' && String(existingValue).trim() === '5') return true;
+  if (key === 'inverterInputVolt' && /^550\s*V/i.test(String(existingValue).trim())) return true;
+  if (key === 'inverterOutputVolt' && /^240\s*V/i.test(String(existingValue).trim())) return true;
   return false;
 }
 

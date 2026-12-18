@@ -98,8 +98,8 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
       // 6. GRID TIE INVERTER SPECIFICATIONS (Real Brand from Quotation; Serial filled post-delivery)
       inverterMake: initialDiscom.inverterMake || system.inverterBrand || 'Smart Grid-Tied Inverter',
       inverterSerial: initialDiscom.inverterSerial || '',
-      inverterCapacity: initialDiscom.inverterCapacity || '550 VDC',
-      inverterInputVolt: initialDiscom.inverterInputVolt || '',
+      inverterCapacity: initialDiscom.inverterCapacity || (system.capacityKw ? `${system.capacityKw} kW` : ''),
+      inverterInputVolt: initialDiscom.inverterInputVolt || '550 V',
       inverterOutputVolt: initialDiscom.inverterOutputVolt || '240 V',
       antiIslanding: 'YES',
       ceigApproval: initialDiscom.ceigApproval || (capacity <= 75 ? 'N/A (Exempted - Capacity <= 75 kW)' : ''),
@@ -1258,7 +1258,15 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
                 <tr>
                   <td className="border border-black p-1 text-center font-bold">3</td>
                   <td className="border border-black p-1 px-2 font-normal">Capacity</td>
-                  <td className="border border-black p-1 px-2 font-bold font-mono">{inverterCapacity}</td>
+                  <td className="border border-black p-1 px-2 font-normal">
+                    <input
+                      type="text"
+                      value={inverterCapacity}
+                      placeholder="Rated capacity (e.g. 3 kW)"
+                      onChange={(e) => handleChange('inverterCapacity', e.target.value)}
+                      className={inputClass}
+                    />
+                  </td>
                 </tr>
                 <tr>
                   <td className="border border-black p-1 text-center font-bold">4</td>
@@ -1267,7 +1275,7 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
                     <input
                       type="text"
                       value={inverterInputVolt}
-                      placeholder="Input voltage (e.g. 160V - 550V DC)"
+                      placeholder="DC Input voltage (e.g. 550 V)"
                       onChange={(e) => handleChange('inverterInputVolt', e.target.value)}
                       className={inputClass}
                     />
@@ -1276,7 +1284,15 @@ export const DiscomReportView = ({ quotation, onUpdateDiscom }) => {
                 <tr>
                   <td className="border border-black p-1 text-center font-bold">5</td>
                   <td className="border border-black p-1 px-2 font-normal">Output voltage</td>
-                  <td className="border border-black p-1 px-2 font-bold font-mono">{inverterOutputVolt}</td>
+                  <td className="border border-black p-1 px-2 font-normal">
+                    <input
+                      type="text"
+                      value={inverterOutputVolt}
+                      placeholder="AC Output voltage (e.g. 240 V)"
+                      onChange={(e) => handleChange('inverterOutputVolt', e.target.value)}
+                      className={inputClass}
+                    />
+                  </td>
                 </tr>
                 <tr>
                   <td className="border border-black p-1 text-center font-bold">6</td>

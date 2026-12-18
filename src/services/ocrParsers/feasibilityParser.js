@@ -68,7 +68,8 @@ export function extractCommonFeasibility(rawText = '', ocrConfidence = 0, catego
   const approvedCapacity = capRaw ? normalizeConnectedLoad(capRaw) : '';
 
   const dateRaw = matchFirst(lines, [
-    /(?:APPROVAL\s*DATE|FEASIBILITY\s*DATE|SANCTION\s*DATE|ISSUE\s*DATE|REG\.?\s*DATE|DATE)\s*[:=\-]?\s*(\d{1,4}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i
+    /(?:FEASIBILITY\s*APPROVAL\s*DATE|DATE\s*OF\s*APPROVAL|APPROVAL\s*DATE|APPROVED\s*(?:ON|DATE)|FEASIBILITY\s*DATE|SANCTION\s*DATE|ISSUE\s*DATE|REG\.?\s*DATE)\s*[:=\-]?\s*(\d{1,4}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{1,2}[\/\-\.\s]+(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\/\-\.\s]+\d{2,4})/i,
+    /\bDATE\s*[:=\-]?\s*(\d{1,4}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i
   ]);
   const approvalDate = dateRaw ? normalizeDate(dateRaw) : '';
 
