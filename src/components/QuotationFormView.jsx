@@ -744,6 +744,11 @@ export const QuotationFormView = ({
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-200">
                 Bank Missing: {docReadiness.bank.missingFields.length} • DISCOM Missing: {docReadiness.discom.missingFields.length}
               </span>
+              {extractionSummary.aiAnalysis?.sameCustomerConfirmed && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  ✓ AI Cross-Verified
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -778,6 +783,13 @@ export const QuotationFormView = ({
               </button>
             </div>
           </div>
+
+          {extractionSummary.aiAnalysis?.mismatches?.length > 0 && (
+            <div className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              <strong>AI Cross-Document Check:</strong>{' '}
+              {extractionSummary.aiAnalysis.mismatches.join(' • ')}
+            </div>
+          )}
 
           {extractionSummary.failedDocs?.length > 0 && (
             <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
@@ -2778,7 +2790,24 @@ export const QuotationFormView = ({
         currentQuotation={formData}
         onUpdateSessionPhotos={(photos) => setSessionInstallPhotos(photos)}
         onExtractionComplete={({ updatedQuotation, summary }) => {
-          setFormData(updatedQuotation);
+          const touched = new Set([...(summary?.autoFilledPaths || []), ...(summary?.verifyPaths || [])]);
+          let finalQuotation = updatedQuotation;
+          if ((touched.has('system.panelWattage') || touched.has('system.panelsCount')) && Array.isArray(updatedQuotation?.bom) && updatedQuotation.bom.length > 0) {
+            const pWatt = Number(updatedQuotation.system?.panelWattage) || 600;
+            const pCount = Number(updatedQuotation.system?.panelsCount) || 5;
+            const mBrand = updatedQuotation.system?.moduleBrand || 'Waaree Energies';
+            const nextBom = updatedQuotation.bom.map((row, idx) =>
+              idx === 0
+                ? {
+                    ...row,
+                    qty: `${pCount} Nos`,
+                    desc: `Solar PV module: ${pWatt}Wp TOPCon / Mono PERC DCR (${mBrand})`
+                  }
+                : row
+            );
+            finalQuotation = { ...updatedQuotation, bom: nextBom };
+          }
+          setFormData(finalQuotation);
           setExtractionSummary(summary);
           setDocValidationAlert('');
           setPendingGenerateConfirm(null);
