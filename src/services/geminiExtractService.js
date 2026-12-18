@@ -430,7 +430,8 @@ const EXTRACTION_SCHEMA = {
 const SYSTEM_PROMPT = `You are an expert Indian Solar EPC document vision & extraction engine (Telangana / Andhra Pradesh DISCOMs: TSNPDCL, TSSPDCL, APEPDCL, APSPDCL).
 Study the FULL layout of every attached image or PDF carefully before extracting.
 Each file is preceded by a label like [CATEGORY: electricity_bill | FILE: bill.jpg].
-Extract ONLY real values clearly visible in each document. NEVER include form labels (such as "Name of Applicant", "OF Applicant", "Applicant Name", "Consumer Name", "S/O", "D/O", "W/O", "Address:") inside extracted values. Do NOT guess or invent missing values.
+Extract ONLY real values clearly visible in each document. NEVER include form labels (such as "Name of Applicant", "OF Applicant", "Applicant Name", "Consumer Name", "Father's Name", "S/O", "D/O", "W/O", "Address:") inside extracted values. Do NOT guess or invent missing values.
+For customerName: extract ONLY the actual person/company name (never the father/husband name, never "Government of India", never DISCOM names, never honorifics like Mr./Mrs./Sri/Smt).
 
 Category-specific rules:
 - electricity_bill:
