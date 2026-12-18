@@ -91,12 +91,12 @@ const NON_PERSON_NAME_RX = /^(?:GOVERNMENT\s+OF\s+INDIA|UNIQUE\s+IDENTIFICATION(
 
 export function normalizeCustomerName(raw = '') {
   let cleaned = cleanWhitespace(raw)
-    .replace(/^(?:(?:FULL\s+)?NAME\s*(?:OF\s+(?:THE\s+)?(?:APPLICANT|CONSUMER|CUSTOMER|OWNER|BENEFICIARY|HOLDER))?|(?:OF\s+)?(?:APPLICANT|CONSUMER|CUSTOMER|BENEFICIARY)|(?:APPLICANT|CONSUMER|CUSTOMER|BENEFICIARY|HOLDER|OWNER)\s+NAME|TO)\s*[:=\-]?\s*/i, '')
+    .replace(/^(?:(?:FULL\s+)?NAME\s*(?:OF\s+(?:THE\s+)?(?:APPLICANT|CONSUMER|CUSTOMER|OWNER|BENEFICIARY|HOLDER))?|(?:APPLICANT|CONSUMER|CUSTOMER|BENEFICIARY|HOLDER|OWNER)\s+NAME|(?:OF\s+)?(?:APPLICANT|CONSUMER|CUSTOMER|BENEFICIARY)|TO)\s*[:=\-]?\s*/i, '')
     .replace(/^(?:SHRI|SMT\.?|MR\.?|MRS\.?|MS\.?|SRI|KUM\.?|DR\.?|M\/S\.?)\s+/i, '')
     .replace(/\s*(?:S\/O|D\/O|W\/O|C\/O|SON\s+OF|DAUGHTER\s+OF|WIFE\s+OF|FATHER(?:'S)?\s+NAME|HUSBAND(?:'S)?\s+NAME|MOTHER(?:'S)?\s+NAME)\b.*$/i, '')
     .replace(/\s*(?:\bUSC\b|\bUKSC\b|\bSC\s*NO\b|\bMOBILE\b|\bPHONE\b|\bEMAIL\b|\bADDR(?:ESS)?\b|\bH\.?\s*NO\b|\bPLOT\b|\bDOB\b|\bYOB\b|\bGENDER\b|\bMALE\b|\bFEMALE\b)\b.*$/i, '')
     .replace(/[^A-Za-z.\s']/g, ' ')
-    .replace(/\s*\.\s*/g, '.')
+    .replace(/\s*\.\s*/g, '. ')
     .replace(/\.{2,}/g, '.')
     .replace(/^[.\s']+|[.\s']+$/g, '')
     .replace(/\s+/g, ' ')
@@ -106,7 +106,7 @@ export function normalizeCustomerName(raw = '') {
 
   return cleaned
     .split(' ')
-    .map((part) => (part.length <= 2 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1).toLowerCase()))
+    .map((part) => (part.replace(/\./g, '').length <= 2 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1).toLowerCase()))
     .join(' ');
 }
 
