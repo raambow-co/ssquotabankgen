@@ -14,11 +14,16 @@ import {
   normalizeSerialToken,
   normalizeUscNumber,
   normalizeConnectedLoad,
-  normalizeDate
+  normalizeDate,
+  normalizePinCode,
+  normalizeDistrict,
+  normalizeState
 } from './ocrNormalizer.js';
 import {
   validateCustomerName,
   validateUscNumber,
+  validatePinCode,
+  validateConnectedLoad,
   validateNonEmptyText,
   combineFieldValidation,
   makeValidation
@@ -67,9 +72,22 @@ export function extractCommonFeasibility(rawText = '', ocrConfidence = 0, catego
   ]);
   const approvalDate = dateRaw ? normalizeDate(dateRaw) : '';
 
-  const phoneMatch = fullText.match(/(?:MOBILE|PHONE|MOB\.?|CONTACT|TEL\.?)\s*(?:NO\.?|NUMBER)?\s*[:=\-]?\s*(?:\+?91[\s-]?)?([6-9]\d{9})\b/i)
+  const phoneMatch = fullText.match(/(?:MOBILE|WHATSAPP|PHONE|MOB\.?|CONTACT|TEL\.?)\s*(?:NO\.?|NUMBER)?\s*[:=\-]?\s*(?:\+?91[\s-]?)?([6-9]\d{9})\b/i)
     || fullText.match(/\b(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
   const phone = phoneMatch ? phoneMatch[1] : '';
+
+  const emailMatch = fullText.match(/\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/);
+  const email = emailMatch ? emailMatch[1].toLowerCase() : '';
+
+  const loadRaw = matchFirst(lines, [
+    /(?:SANCTIONED\s*(?:CONNECTED\s*)?LOAD|CONNECTED\s*LOAD|CONTRACTED\s*LOAD|EXISTING\s*LOAD|CMD)\s*[:=\-]?\s*([0-9]+(?:\.[0-9]+)?\s*(?:KW|KVA|HP|W)?)/i
+  ]);
+  const connectedLoad = normalizeConnectedLoad(loadRaw || approvedCapacity);
+
+  const pinMatch = fullText.match(/(?:PIN\s*(?:CODE)?|POSTAL\s*CODE)\s*[:=\-]?\s*([1-9]\d{5})\b/i);
+  const pinCode = pinMatch ? pinMatch[1] : normalizePinCode(fullText);
+  const district = normalizeDistrict(fullText);
+  const state = normalizeState(fullText);
 
   let feasibilityStatus = matchFirst(lines, [
     /(?:FEASIBILITY\s*STATUS|APPLICATION\s*STATUS|STATUS)\s*[:=\-]?\s*([A-Za-z\s\-\/]{3,30})/i
@@ -126,6 +144,41 @@ export function extractCommonFeasibility(rawText = '', ocrConfidence = 0, catego
       value: phone,
       confidence: ocrConfidence,
       validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(phone, 10, 'Phone number'))
+    };
+  }
+  if (email) {
+    fields.email = {
+      value: email,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(email, 5, 'Email'))
+    };
+  }
+  if (connectedLoad) {
+    fields.connectedLoad = {
+      value: connectedLoad,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validateConnectedLoad(connectedLoad))
+    };
+  }
+  if (district) {
+    fields.district = {
+      value: district,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(district, 3, 'District'))
+    };
+  }
+  if (state) {
+    fields.state = {
+      value: state,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validateNonEmptyText(state, 4, 'State'))
+    };
+  }
+  if (pinCode) {
+    fields.pinCode = {
+      value: pinCode,
+      confidence: ocrConfidence,
+      validation: combineFieldValidation(ocrConfidence, validatePinCode(pinCode))
     };
   }
   if (feasibilityStatus) {

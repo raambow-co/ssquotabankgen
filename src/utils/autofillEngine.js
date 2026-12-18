@@ -30,6 +30,7 @@ export const ALLOWED_TARGET_PATHS = new Set([
   'customer.state',
   'customer.pinCode',
   'customer.phone',
+  'customer.email',
   'customer.consumerNo',
   'customer.connectedLoad',
   'customer.phase',
@@ -90,6 +91,8 @@ const FIELD_SPECS = [
     targetPath: 'customer.district',
     sources: [
       { categoryId: 'electricity_bill', fieldKey: 'district' },
+      { categoryId: 'feasibility', fieldKey: 'district' },
+      { categoryId: 'feasibility_report', fieldKey: 'district' },
       { categoryId: 'aadhaar', fieldKey: 'district' }
     ],
     getExisting: (q) => q?.customer?.district || ''
@@ -101,6 +104,8 @@ const FIELD_SPECS = [
     targetPath: 'customer.state',
     sources: [
       { categoryId: 'electricity_bill', fieldKey: 'state' },
+      { categoryId: 'feasibility', fieldKey: 'state' },
+      { categoryId: 'feasibility_report', fieldKey: 'state' },
       { categoryId: 'aadhaar', fieldKey: 'state' }
     ],
     getExisting: (q) => q?.customer?.state || ''
@@ -112,6 +117,8 @@ const FIELD_SPECS = [
     targetPath: 'customer.pinCode',
     sources: [
       { categoryId: 'electricity_bill', fieldKey: 'pinCode' },
+      { categoryId: 'feasibility', fieldKey: 'pinCode' },
+      { categoryId: 'feasibility_report', fieldKey: 'pinCode' },
       { categoryId: 'aadhaar', fieldKey: 'pinCode' }
     ],
     getExisting: (q) => q?.customer?.pinCode || ''
@@ -119,7 +126,7 @@ const FIELD_SPECS = [
   {
     key: 'phone',
     group: 'customer',
-    label: 'Mobile / Phone Number',
+    label: 'Mobile / WhatsApp Number',
     targetPath: 'customer.phone',
     sources: [
       { categoryId: 'feasibility', fieldKey: 'phone' },
@@ -127,6 +134,18 @@ const FIELD_SPECS = [
       { categoryId: 'electricity_bill', fieldKey: 'phone' }
     ],
     getExisting: (q) => q?.customer?.phone || ''
+  },
+  {
+    key: 'email',
+    group: 'customer',
+    label: 'Email Address',
+    targetPath: 'customer.email',
+    sources: [
+      { categoryId: 'feasibility', fieldKey: 'email' },
+      { categoryId: 'feasibility_report', fieldKey: 'email' },
+      { categoryId: 'electricity_bill', fieldKey: 'email' }
+    ],
+    getExisting: (q) => q?.customer?.email || ''
   },
 
   // Group 2: Electricity connection details
@@ -158,7 +177,11 @@ const FIELD_SPECS = [
     label: 'Sanctioned Connected Load',
     targetPath: 'customer.connectedLoad',
     sources: [
-      { categoryId: 'electricity_bill', fieldKey: 'connectedLoad' }
+      { categoryId: 'feasibility', fieldKey: 'connectedLoad' },
+      { categoryId: 'feasibility_report', fieldKey: 'connectedLoad' },
+      { categoryId: 'electricity_bill', fieldKey: 'connectedLoad' },
+      { categoryId: 'feasibility', fieldKey: 'approvedCapacity' },
+      { categoryId: 'feasibility_report', fieldKey: 'approvedCapacity' }
     ],
     getExisting: (q) => q?.customer?.connectedLoad || '0'
   },
@@ -207,12 +230,10 @@ const FIELD_SPECS = [
   {
     key: 'distributionSection',
     group: 'connection',
-    label: 'DISCOM Section / Sub-Division',
+    label: 'ERO No. / DISCOM Section (Electricity Bill Only)',
     targetPath: 'discom.distributionSection',
     sources: [
-      { categoryId: 'electricity_bill', fieldKey: 'distributionSection' },
-      { categoryId: 'feasibility_report', fieldKey: 'distributionSection' },
-      { categoryId: 'feasibility', fieldKey: 'distributionSection' }
+      { categoryId: 'electricity_bill', fieldKey: 'distributionSection' }
     ],
     getExisting: (q) => q?.discom?.distributionSection || ''
   },

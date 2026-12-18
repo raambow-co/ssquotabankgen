@@ -55,13 +55,13 @@ export function parseElectricityBill(rawText = '', ocrConfidence = 0) {
 
   // 1. USC Number vs SC Number (NEVER mix USC and SC!)
   const uscMatch = extractByLabels(lines, [
-    /(?:U\.?S\.?C\.?\s*(?:NO|NUM|NUMBER)?|UNIQUE\s*SERVICE\s*(?:NO|NUMBER)|UNIQUE\s*CONSUMER\s*(?:NO|NUMBER)|USCNO|USC)\s*[:=\-]?\s*([A-Z0-9\-\/ ]{5,24})/i,
-    /(?:CONSUMER\s*(?:ID|NO|NUMBER))\s*[:=\-]?\s*([A-Z0-9\-\/ ]{6,24})/i
+    /(?:U\.?S\.?C\.?\s*(?:NO|NUM|NUMBER)?|U\.?K\.?S\.?C\.?\s*(?:NO|NUM|NUMBER)?|UNIQUE\s*SERVICE\s*(?:NO|NUMBER)|UNIQUE\s*CONSUMER\s*(?:NO|NUMBER)|USCNO|UKSCNO|USC|UKSC)\s*[:=\-]?\s*([A-Z0-9\-\/ ]{5,28})/i,
+    /(?:CONSUMER\s*(?:ID|NO|NUMBER))\s*[:=\-]?\s*([A-Z0-9\-\/ ]{6,28})/i
   ]);
 
   let uscNumber = '';
   if (uscMatch.value) {
-    const tokenMatch = uscMatch.value.match(/((?:TSNPDCL|TGSPDCL|TSSPDCL|APEPDCL|APSPDCL|APCPDCL)?[-\s]*[A-Z0-9]{6,18})/i);
+    const tokenMatch = uscMatch.value.match(/((?:TSNPDCL|TGSPDCL|TSSPDCL|TSCPDCL|APEPDCL|APSPDCL|APCPDCL)?[-\s]*[0-9A-Z][0-9A-Z\s\-]{5,22})/i);
     uscNumber = normalizeUscNumber(tokenMatch ? tokenMatch[1] : uscMatch.value);
   }
 
@@ -173,7 +173,7 @@ export function parseElectricityBill(rawText = '', ocrConfidence = 0) {
   const poleNumber = cleanWhitespace(poleMatch.value);
 
   const secMatch = extractByLabels(lines, [
-    /(?:SECTION\s*(?:NAME)?|SUB[-\s]?DIVISION|ERO\s*(?:NAME)?|AREA\s*CODE)\s*[:=\-]?\s*([A-Za-z0-9\s\-]{3,40})/i
+    /(?:ERO\s*(?:NO\.?|NUM|NUMBER|CODE|NAME)?|SECTION\s*(?:NAME)?|SUB[-\s]?DIVISION|AREA\s*CODE)\s*[:=\-]?\s*([A-Za-z0-9\s\-\/]{2,40})/i
   ]);
   const distributionSection = cleanWhitespace(secMatch.value);
 

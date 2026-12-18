@@ -220,6 +220,9 @@ function sanitizeCategoryPayload(catId, rawObj = {}) {
     const digits = String(out.phone).replace(/[^\d]/g, '');
     out.phone = digits.length >= 10 ? digits.slice(-10) : out.phone;
   }
+  if (out.email) {
+    out.email = String(out.email).trim().toLowerCase();
+  }
 
   // Strict PII protection: never retain Aadhaar UID/DOB or PAN number
   if (catId === 'aadhaar') {
@@ -317,9 +320,13 @@ const EXTRACTION_SCHEMA = {
         applicationNo: { type: 'STRING' },
         approvalDate: { type: 'STRING' },
         approvedCapacity: { type: 'STRING' },
+        connectedLoad: { type: 'STRING' },
         feasibilityStatus: { type: 'STRING' },
-        distributionSection: { type: 'STRING' },
-        phone: { type: 'STRING' }
+        phone: { type: 'STRING' },
+        email: { type: 'STRING' },
+        district: { type: 'STRING' },
+        state: { type: 'STRING' },
+        pinCode: { type: 'STRING' }
       }
     },
     feasibility_report: {
@@ -330,11 +337,15 @@ const EXTRACTION_SCHEMA = {
         applicationNo: { type: 'STRING' },
         approvalDate: { type: 'STRING' },
         approvedCapacity: { type: 'STRING' },
+        connectedLoad: { type: 'STRING' },
         feasibilityStatus: { type: 'STRING' },
-        distributionSection: { type: 'STRING' },
         poleNumber: { type: 'STRING' },
         dtrDetails: { type: 'STRING' },
-        phone: { type: 'STRING' }
+        phone: { type: 'STRING' },
+        email: { type: 'STRING' },
+        district: { type: 'STRING' },
+        state: { type: 'STRING' },
+        pinCode: { type: 'STRING' }
       }
     },
     dcr_numbers: {
@@ -407,11 +418,11 @@ Category-specific rules:
   - connectedLoad: Numeric kW value (e.g. "2 kW", "3 kW", "5 kW").
   - phase: "Single Phase (1-Phase 230V)" or "Three Phase (3-Phase 415V)".
   - category: "Domestic Category" (LT-I), "Commercial Category" (LT-II), or "Industrial Category" (LT-III).
-  - existingMeterNumber, poleNumber, distributionSection, phone (if printed).
+  - existingMeterNumber, poleNumber, distributionSection (ERO No / ERO Name / Section / Sub-Division — extract ONLY from electricity_bill), phone (if printed).
 - aadhaar & pan:
   - NEVER output Aadhaar 12-digit UID, DOB, or 10-character PAN number. Extract ONLY customerName and (for aadhaar) residentialAddress, district, state, pinCode.
 - feasibility & feasibility_report:
-  - customerName (clean name without "Name of Applicant"), uscNumber, applicationNo, approvalDate (Registration / Feasibility / Approval Date in DD-MM-YYYY), approvedCapacity, feasibilityStatus, distributionSection, phone (10-digit mobile/phone number), poleNumber, dtrDetails.
+  - customerName (clean name without "Name of Applicant"), uscNumber (digits only, no DISCOM prefix), applicationNo, approvalDate (Registration / Feasibility / Approval Date in DD-MM-YYYY), approvedCapacity, connectedLoad (Sanctioned / Contracted / Existing Load e.g. "2 kW"), feasibilityStatus, phone (10-digit mobile / WhatsApp number), email (email address), district, state, pinCode (6-digit PIN code), poleNumber, dtrDetails.
 - dcr_numbers:
   - Study every label, table, or barcode sheet carefully. Extract EVERY visible solar module serial number accurately preserving leading zeros and alphanumeric characters into panelSerials[] (extract ONLY the serial code itself, e.g. from "MI2610243C5956 (635 Wp)" extract "MI2610243C5956" without "(635 Wp)"), plus moduleManufacturer (the actual solar cell/panel manufacturer such as Mundra Solar / Adani / Waaree, not the EPC vendor logo), moduleWattage (numeric watts e.g. "545", "600", or "635"), moduleModel, dcrReferenceNo, plantCapacity (if stated).
 - inverter_number:
